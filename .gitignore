@@ -27,7 +27,7 @@ Temporary Items
 .apdisk
 
 # Generated outputs (may contain personal calendar data)
-#output/
+output/
 
 # Python cache & environment
 __pycache__/
