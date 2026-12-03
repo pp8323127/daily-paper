@@ -257,7 +257,7 @@ RSS_FEEDS = [
 PRINT_MODE = os.getenv("PRINT_MODE", "lp").strip().lower()
 
 # PRINT_MODE = "lp" 設定
-PRINTER_NAME = os.getenv("PRINTER_NAME", "DailyPaperPrinter").strip()
+PRINTER_NAME = os.getenv("PRINTER_NAME", "HomePrinter").strip()
 PRINTER_URI = os.getenv("PRINTER_URI", "").strip()  # 例如 "ipp://192.168.1.49/ipp/print"
 PRINT_WAIT_SECONDS = int(os.getenv("PRINT_WAIT_SECONDS", "120"))
 
