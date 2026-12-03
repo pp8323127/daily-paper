@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>每日晨報 - A4 報紙版面</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 9mm;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 192mm;
+      height: 279mm;
+      overflow: hidden;
+      background: #ffffff;
+      font-family: "Noto Serif CJK TC", "Noto Serif TC", "Source Han Serif TC", "PMingLiU", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", serif;
+      color: #1a1a1a;
+    }
+
+    .a4-page {
+      width: 192mm;
+      height: 278.5mm;
+      background: #fcfaf5;
+      padding: 4mm 6mm;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      page-break-after: avoid;
+      break-after: avoid;
+    }
+
+    .masthead {
+      text-align: center;
+      border-bottom: 3px double #1a1a1a;
+      padding-bottom: 2.2mm;
+      margin-bottom: 2.2mm;
+      flex-shrink: 0;
+    }
+
+    .masthead-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 8.2pt;
+      font-family: "Noto Sans CJK TC", "Noto Sans TC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+      color: #444;
+      border-bottom: 1px solid #1a1a1a;
+      padding-bottom: 1mm;
+      margin-bottom: 1.4mm;
+    }
+
+    .paper-title {
+      font-size: 22.5pt;
+      font-weight: 900;
+      letter-spacing: 6px;
+      line-height: 1.05;
+    }
+
+    .paper-subtitle {
+      font-size: 7.6pt;
+      letter-spacing: 2px;
+      color: #555;
+      margin-top: 0.5mm;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 2.15fr 1.08fr;
+      gap: 3.6mm;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .news-section {
+      border-right: 1px solid #999;
+      padding-right: 3.6mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 1.8mm;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .headline-article {
+      border-bottom: 1.5px solid #1a1a1a;
+      padding-bottom: 1.6mm;
+      flex-shrink: 0;
+    }
+
+    .category-tag {
+      display: inline-block;
+      background: #1a1a1a;
+      color: #fff;
+      font-family: "Noto Sans CJK TC", "Noto Sans TC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+      font-size: 7pt;
+      padding: 0.3mm 1.6mm;
+      margin-bottom: 0.7mm;
+      letter-spacing: 1px;
+    }
+
+    .headline-title {
+      font-size: 13pt;
+      font-weight: 800;
+      line-height: 1.16;
+      margin-bottom: 1.1mm;
+    }
+
+    .headline-body {
+      font-size: 8.5pt;
+      line-height: 1.34;
+      text-align: justify;
+      column-count: 2;
+      column-gap: 3mm;
+    }
+
+    .sub-news-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-auto-rows: 1fr;
+      gap: 1.7mm 2.8mm;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .news-card {
+      border-bottom: 1px dashed #bbb;
+      padding-bottom: 0.9mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+
+    .news-card:nth-last-child(-n+2) {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .news-card h3 {
+      font-size: 8.9pt;
+      font-weight: 700;
+      line-height: 1.16;
+      margin-bottom: 0.4mm;
+    }
+
+    .news-card p {
+      font-size: 8.1pt;
+      line-height: 1.3;
+      text-align: justify;
+      color: #222;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .news-meta {
+      font-size: 6.8pt;
+      color: #666;
+      margin-top: 0.4mm;
+      font-family: "Noto Sans CJK TC", "Noto Sans TC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+      flex-shrink: 0;
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 1.6mm;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* 右側天氣卡片 */
+    .weather-box {
+      border: 1.5px solid #1a1a1a;
+      padding: 1.5mm 2mm;
+      background: rgba(0, 0, 0, 0.015);
+      flex-shrink: 0;
+      font-family: "Noto Sans CJK TC", "Noto Sans TC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+    }
+
+    .weather-overview {
+      font-size: 7.4pt;
+      font-weight: 700;
+      margin-bottom: 0.8mm;
+      line-height: 1.25;
+    }
+
+    .weather-slots-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1.2mm;
+      text-align: center;
+    }
+
+    .weather-slot-card {
+      border: 1px solid #bbb;
+      background: #fcfaf5;
+      padding: 0.5mm 0.6mm;
+      font-size: 6.6pt;
+      line-height: 1.2;
+    }
+
+    .weather-slot-time {
+      font-weight: 700;
+    }
+
+    .calendar-split-wrapper {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 1.6mm;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .box {
+      border: 1.5px solid #1a1a1a;
+      padding: 1.5mm 2mm;
+      background: rgba(0, 0, 0, 0.015);
+      flex-shrink: 0;
+    }
+
+    .quote-box {
+      border: 1.5px solid #1a1a1a;
+      border-left: 3.5px solid #1a1a1a;
+      padding: 1.5mm 2mm;
+      background: rgba(26, 26, 26, 0.03);
+      flex-shrink: 0;
+    }
+
+    .quote-text {
+      font-size: 7.9pt;
+      font-weight: 700;
+      line-height: 1.28;
+      color: #1a1a1a;
+    }
+
+    .quote-author {
+      text-align: right;
+      font-size: 6.8pt;
+      color: #555;
+      margin-top: 0.3mm;
+      font-family: "Noto Sans CJK TC", "Noto Sans TC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+    }
+
+    .cal-day-box {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+      border: 1.5px solid #1a1a1a;
+      padding: 1.5mm 2mm;
+      background: rgba(0, 0, 0, 0.015);
+    }
+
+    .cal-future-box {
+      border-top: 2.5px solid #1a1a1a;
+      background: rgba(26, 26, 26, 0.045);
+    }
+
+    .box-header {
+      font-family: "Noto Sans CJK TC", "Noto Sans TC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+      font-size: 8.2pt;
+      font-weight: 800;
+      border-bottom: 1.2px solid #1a1a1a;
+      padding-bottom: 0.5mm;
+      margin-bottom: 0.7mm;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .future-header {
+      background: #1a1a1a;
+      color: #fcfaf5;
+      padding: 0.55mm 1.5mm;
+      margin: -1.5mm -2mm 0.7mm -2mm;
+      border-bottom: 1.2px solid #1a1a1a;
+    }
+
+    .calendar-list {
+      list-style: none;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .calendar-item {
+      display: flex;
+      gap: 1.3mm;
+      padding: 0.6mm 0;
+      border-bottom: 1px dotted #bbb;
+      font-size: 7.7pt;
+      line-height: 1.2;
+    }
+
+    .calendar-item:last-child {
+      border-bottom: none;
+    }
+
+    .cal-time {
+      font-family: "Noto Sans CJK TC", "Noto Sans TC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+      font-weight: 700;
+      min-width: 8.8mm;
+      color: #1a1a1a;
+      flex-shrink: 0;
+    }
+
+    .cal-source-badge {
+      font-family: "Noto Sans CJK TC", "Noto Sans TC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+      font-size: 6.4pt;
+      border: 1px solid #333;
+      padding: 0 1.8px;
+      margin-right: 1.8px;
+      display: inline-block;
+      line-height: 1.15;
+    }
+
+    .cal-event-title {
+      font-weight: 600;
+    }
+
+    .cal-event-loc {
+      font-size: 7pt;
+      color: #555;
+    }
+
+    .brief-list {
+      padding-left: 3.5mm;
+      font-size: 7.5pt;
+      line-height: 1.24;
+    }
+
+    .brief-list li {
+      margin-bottom: 0.25mm;
+    }
+
+    .brief-list li:last-child {
+      margin-bottom: 0;
+    }
+
+    .footer {
+      border-top: 1px solid #1a1a1a;
+      margin-top: 1.4mm;
+      padding-top: 0.8mm;
+      display: flex;
+      justify-content: space-between;
+      font-size: 7.2pt;
+      color: #555;
+      font-family: "Noto Sans CJK TC", "Noto Sans TC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="a4-page">
+    <header class="masthead">
+      <div class="masthead-top">
+        <span>小默訂製晨報</span>
+        <span>2026年12月03日 星期四</span>
+        <span>A4 單頁版</span>
+      </div>
+      <div class="paper-title">今日晨報</div>
+      <div class="paper-subtitle">DAILY BRIEFING & PERSONAL SCHEDULE</div>
+    </header>
+
+    <main class="main-grid">
+      <section class="news-section">
+        <article class="headline-article">
+          <span class="category-tag">國內焦點</span>
+          <h1 class="headline-title">蕭副總統：高齡少子化影響血品供需 盼更多民眾捐血</h1>
+          <div class="headline-body">（中央社記者葉素萍台北3日電）副總統蕭美琴今天接見績優捐血人代表時表示，台灣捐血人口比例在國際評比名列前茅，但隨著人口高齡化及少子化，將影響血品存量及需求，期盼大家以身作則，鼓勵更多親友加入捐血行列。她也透露，自己每隔幾個月就會到捐血中心報到。</div>
+          <div class="news-meta">來源：RSS 自動彙整｜每日清晨產出</div>
+        </article>
+
+        <div class="sub-news-grid">
+          
+          <article class="news-card">
+            <h3>信義區菇狀遮陽傘遭批 北市工務局：非完工成果</h3>
+            <p>（中央社記者葉蓁芸、劉建邦台北3日電）北市府規劃在信義區裝設8支遮陽傘，有網友發布照片，批市府選舉後就裝設「太有效率」、成果很醜等。北市工務局表示，目前仍在施工階段，網傳照片僅部分施工樣貌，非完工成果。</p>
+            <div class="news-meta">國內焦點</div>
+          </article>
+          
+          <article class="news-card">
+            <h3>矽谷人形機器人峰會 美國製造崛起、中企受衝擊浮現</h3>
+            <p>（中央社記者張欣瑜舊金山2日專電）矽谷人形機器人峰會今年擴大舉行；儘管近期AI發展面臨各種挑戰，現場不見任何機器人產業降溫跡象，特斯拉還展示最新的Optimus。記者訪問多家國際業者，觀察到美國製造抬頭，另外，美國對外國生產的先進機器人設備限制進口，對中國廠商的影響已逐步浮現。</p>
+            <div class="news-meta">科技趨勢</div>
+          </article>
+          
+          <article class="news-card">
+            <h3>AI資金押注少數贏家 王威廉：實體AI將引爆ASIC熱潮</h3>
+            <p>（中央社記者吳家豪拉斯維加斯2日電）人工智慧（AI）投資市場掀起洗牌，AI晶片設計新創公司ChipAgents創辦人暨執行長王威廉今天表示，創投資金正高度集中在有實質營收的少數成功企業，ChipAgents過去1年連續完成3輪融資，甚至必須婉拒部分投資人；他也看好實體AI與機器人將引爆客製化晶片（ASIC）設計潮，台灣供應鏈將扮演關鍵角色。</p>
+            <div class="news-meta">科技趨勢</div>
+          </article>
+          
+          <article class="news-card">
+            <h3>統一投顧：AI許多問題待解 2027年台股關鍵字「緩」</h3>
+            <p>（中央社記者曾仁凱台北3日電）統一證券今天舉行2027年投資展望會，統一投顧總經理廖婉婷表示，相較於2026年台股狂奔，現在AI面臨供應鏈、基建配套、以及監理等許多問題需要解決，定調2027年的台股關鍵字是「緩」。</p>
+            <div class="news-meta">財經動態</div>
+          </article>
+          
+          <article class="news-card">
+            <h3>日股連6漲 企業財報穩健及美經濟韌性支撐</h3>
+            <p>（中央社東京3日綜合外電報導）受惠於企業財報表現穩健、估值具吸引力以及美國經濟展現韌性的支撐下，日本股市連續第6個交易日收漲。</p>
+            <div class="news-meta">財經動態</div>
+          </article>
+          
+          <article class="news-card">
+            <h3>輪狀病毒疫苗自費3劑型短缺 疾管署調度1800劑支應</h3>
+            <p>（中央社記者沈佩瑤台北3日電）輪狀病毒是5歲以下幼兒腹瀉常見原因，台灣幼兒輪狀病毒疫苗納公費將於2027年上路，目前家長還是得自掏腰包。疾管署今天表示，部分醫療院所3劑型疫苗短缺，已調度1800劑支應。</p>
+            <div class="news-meta">生活氣象</div>
+          </article>
+          
+          <article class="news-card">
+            <h3>130學年高中新生估剩11.1萬 工會憂2/3私中退場</h3>
+            <p>（中央社記者陳至中台北3日電）全國私校工會今天指出，130學年度高中新生推估剩下11.1萬人，比公立高中每年招收的11.5萬人還低，如果大環境不變，預估會有2/3的私中被迫退場，鄉下技職學校尤其是重災區。</p>
+            <div class="news-meta">生活氣象</div>
+          </article>
+          
+          <article class="news-card">
+            <h3>尼泊爾8月冰河洪災 當局正式宣告3915名失蹤者罹難</h3>
+            <p>（中央社加德滿都3日綜合外電報導）尼泊爾國家減少災害風險管理局今天表示，當局已正式宣告今年8月一場毀滅性冰河洪災中的3915名失蹤者喪生，這是這個喜馬拉雅山國家歷來數一數二嚴重的自然災害。</p>
+            <div class="news-meta">國際快訊</div>
+          </article>
+          
+          <article class="news-card">
+            <h3>美議員揭黃仁勳認與黃樂有性關係 眾院作證逐字稿遲未公布</h3>
+            <p>（中央社華盛頓2日綜合外電報導）美國民主、共和兩黨國會議員昨天晚上結束與輝達（Nvidia）執行長黃仁勳的馬拉松式會議，黃仁勳期間坦承與婚外情對象黃樂多次發生性關係，並表示不認識黃樂的先生康偉。與此同時，華府等各界仍在等待閉門詢問的逐字稿出爐。</p>
+            <div class="news-meta">國際快訊</div>
+          </article>
+          
+          <article class="news-card">
+            <h3>跑圓場、鼻子被撞 王彩樺淚嘆拍歌仔戲實境辛苦</h3>
+            <p>（中央社記者洪素津台北2日電）演員陳亞蘭率郭子乾、王彩樺、白雲、莊凱勛推出歌仔戲實境「女俠俱樂部」。王彩樺回想拍攝過程落淚，直呼都60歲了還要跑圓場，更透露以新台幣35萬元修復的鼻子被白雲撞到。</p>
+            <div class="news-meta">娛樂消息</div>
+          </article>
+          
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <!-- 1. 天氣 -->
+        <div class="weather-box">
+          <div class="box-header" style="margin-bottom: 0.5mm; padding-bottom: 0.4mm;">
+            <span>⛅ 花蓮縣吉安鄉</span>
+            <span style="font-size: 6.8pt; font-weight: normal;">降雨 15% ｜ 濕度 78%</span>
+          </div>
+          <div class="weather-overview">24H 氣溫：21° ~ 26°</div>
+          
+          <div class="weather-slots-grid">
+            
+            <div class="weather-slot-card">
+              <div class="weather-slot-time">16:00</div>
+              <div>晴時多雲</div>
+              <div>25°</div>
+              <div>雨 0%</div>
+            </div>
+            
+            <div class="weather-slot-card">
+              <div class="weather-slot-time">19:00</div>
+              <div>多雲</div>
+              <div>22°</div>
+              <div>雨 0%</div>
+            </div>
+            
+            <div class="weather-slot-card">
+              <div class="weather-slot-time">22:00</div>
+              <div>陰天</div>
+              <div>21°</div>
+              <div>雨 2%</div>
+            </div>
+            
+            <div class="weather-slot-card">
+              <div class="weather-slot-time">01:00</div>
+              <div>晴朗</div>
+              <div>21°</div>
+              <div>雨 1%</div>
+            </div>
+            
+            <div class="weather-slot-card">
+              <div class="weather-slot-time">04:00</div>
+              <div>陰天</div>
+              <div>21°</div>
+              <div>雨 0%</div>
+            </div>
+            
+            <div class="weather-slot-card">
+              <div class="weather-slot-time">07:00</div>
+              <div>多雲</div>
+              <div>22°</div>
+              <div>雨 0%</div>
+            </div>
+            
+            <div class="weather-slot-card">
+              <div class="weather-slot-time">10:00</div>
+              <div>晴朗</div>
+              <div>25°</div>
+              <div>雨 1%</div>
+            </div>
+            
+            <div class="weather-slot-card">
+              <div class="weather-slot-time">13:00</div>
+              <div>多雲</div>
+              <div>26°</div>
+              <div>雨 9%</div>
+            </div>
+            
+          </div>
+          
+        </div>
+
+        <!-- 2. 今日行事曆 / 3. 明日行事曆 / 4. 後日行事曆 -->
+        <div class="calendar-split-wrapper">
+          <div class="cal-day-box cal-future-box">
+            <div class="box-header future-header">
+              <span>📅 12/3(四)今日行事曆</span>
+              <span style="font-size: 7pt; font-weight: normal;">共 3 項</span>
+            </div>
+            
+            
+            <ul class="calendar-list">
+              
+              <li class="calendar-item">
+                <div class="cal-time">全天</div>
+                <div>
+                  <div class="cal-event-title">
+                    <span class="cal-source-badge">MO上班</span>MO休
+                  </div>
+                  
+                </div>
+              </li>
+              
+              <li class="calendar-item">
+                <div class="cal-time">全天</div>
+                <div>
+                  <div class="cal-event-title">
+                    <span class="cal-source-badge">主人與寶貝狗</span>🐶休
+                  </div>
+                  
+                </div>
+              </li>
+              
+              <li class="calendar-item">
+                <div class="cal-time">19:00</div>
+                <div>
+                  <div class="cal-event-title">
+                    <span class="cal-source-badge">莊小默</span>線上課程 (Shifuclass)
+                  </div>
+                  
+                  <div class="cal-event-loc">https://shifuclass.com/Flxpx</div>
+                  
+                </div>
+              </li>
+              
+            </ul>
+            
+          </div>
+
+          <div class="cal-day-box cal-future-box">
+            <div class="box-header future-header">
+              <span>📆 12/4(五)明日行事曆</span>
+              <span style="font-size: 7pt; font-weight: normal;">共 3 項</span>
+            </div>
+            
+            
+            <ul class="calendar-list">
+              
+              <li class="calendar-item">
+                <div class="cal-time">全天</div>
+                <div>
+                  <div class="cal-event-title">
+                    <span class="cal-source-badge">MO上班</span>MO休
+                  </div>
+                  
+                </div>
+              </li>
+              
+              <li class="calendar-item">
+                <div class="cal-time">全天</div>
+                <div>
+                  <div class="cal-event-title">
+                    <span class="cal-source-badge">主人與寶貝狗</span>🐶休
+                  </div>
+                  
+                </div>
+              </li>
+              
+              <li class="calendar-item">
+                <div class="cal-time">全天</div>
+                <div>
+                  <div class="cal-event-title">
+                    <span class="cal-source-badge">莊小默</span>預約慈濟處方籤
+                  </div>
+                  
+                </div>
+              </li>
+              
+            </ul>
+            
+          </div>
+
+          <div class="cal-day-box cal-future-box">
+            <div class="box-header future-header">
+              <span>📆 12/5(六)後日行事曆</span>
+              <span style="font-size: 7pt; font-weight: normal;">共 6 項</span>
+            </div>
+            
+            
+            <ul class="calendar-list">
+              
+              <li class="calendar-item">
+                <div class="cal-time">全天</div>
+                <div>
+                  <div class="cal-event-title">
+                    <span class="cal-source-badge">MO上班</span>MO休
+                  </div>
+                  
+                </div>
+              </li>
+              
+              <li class="calendar-item">
+                <div class="cal-time">全天</div>
+                <div>
+                  <div class="cal-event-title">
+                    <span class="cal-source-badge">主人與寶貝狗</span>🐶休
+                  </div>
+                  
+                </div>
+              </li>
+              
+              <li class="calendar-item">
+                <div class="cal-time">全天</div>
+                <div>
+                  <div class="cal-event-title">
+                    <span class="cal-source-badge">主人與寶貝狗</span>拿藥
+                  </div>
+                  
+                </div>
+              </li>
+              
+              <li class="calendar-item">
+                <div class="cal-time">全天</div>
+                <div>
+                  <div class="cal-event-title">
+                    <span class="cal-source-badge">主人與寶貝狗</span>老公生日
+                  </div>
+                  
+                </div>
+              </li>
+              
+              <li class="calendar-item">
+                <div class="cal-time">全天</div>
+                <div>
+                  <div class="cal-event-title">
+                    <span class="cal-source-badge">南方牧場</span>高雄遊行
+                  </div>
+                  
+                </div>
+              </li>
+              
+              <li class="calendar-item">
+                <div class="cal-time">全天</div>
+                <div>
+                  <div class="cal-event-title">
+                    <span class="cal-source-badge">莊小默</span>高雄遊行
+                  </div>
+                  
+                </div>
+              </li>
+              
+            </ul>
+            
+          </div>
+        </div>
+
+        <!-- 5. 每日一句 -->
+        <div class="quote-box">
+          <div class="box-header" style="margin-bottom: 0.5mm; padding-bottom: 0.4mm;">
+            <span>💬 每日一句</span>
+          </div>
+          <div class="quote-text">「少一點情緒化反應，多一點冷靜觀察，很多問題自己會變小。」</div>
+          <div class="quote-author">—— 冷靜觀察</div>
+        </div>
+
+        <!-- 6. 晨間提醒 -->
+        <div class="box">
+          <div class="box-header" style="margin-bottom: 0.5mm; padding-bottom: 0.4mm;">
+            <span>📌 晨間提醒</span>
+          </div>
+          <ul class="brief-list">
+            <li>出門前確認今日與明日行程時間及地點</li>
+            <li>記得吃飯，雖然工作很爛但生活還是要過</li>
+            <li>產出檔案已存至 NAS output 資料夾</li>
+          </ul>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="footer">
+      <span>Synology Docker 自動排版列印系統</span>
+      <span>第 10 版 / 共 69 版</span>
+    </footer>
+  </div>
+</body>
+</html>
