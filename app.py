@@ -492,9 +492,17 @@ def _expand_event_days(
     for day in target_days:
         if not (start_date <= day <= end_date):
             continue
-        is_continuation = not is_timed or day > start_date
-        time_str = "全天" if is_continuation else start_time
-        sort_key = "00:00" if is_continuation else start_time
+        sort_key = "00:00"
+
+        if not is_timed:
+            time_str = "全天"
+        elif day == start_date:
+            time_str = start_time
+            sort_key = start_time
+        elif isinstance(dtend, datetime.datetime) and day == dtend_local.date():
+            time_str = f"至 {dtend_local:%H:%M}"
+        else:
+            time_str = "跨日續行"
         results.append((
             day,
             {
