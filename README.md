@@ -20,7 +20,9 @@
 daily-morning-paper/
 ├── app.py               # 主程式：抓取 RSS、天氣、行事曆並渲染 PDF 與處理列印
 ├── template.html        # A4 報紙版面 HTML/CSS 樣板
+├── requirements.txt     # Python 相依套件清單
 ├── Dockerfile           # Docker 映像檔建置檔（含 Python、Playwright、中文字型與 Emoji 字型）
+├── .dockerignore        # Docker 建置忽略清單（排除 .git、output 與暫存檔）
 ├── output/              # 產出的 PDF 檔案存放目錄（掛載至遠端主機）
 └── README.md            # 專案說明與安裝指引
 ```
