@@ -70,7 +70,7 @@ docker build --no-cache -t daily-paper:latest .
 | `TZ` | 是 | `Asia/Taipei` | 容器時區設定，影響新聞日期、天氣時段與三日行事曆計算 |
 | `PRINT_MODE` | 否 | `lp` | 輸出模式：`lp`（透過 CUPS 送印）、`email`（寄送電子郵件）、`none`（僅存檔 PDF） |
 | `PRINTER_URI` | 選填 | - | 網路印表機 IPP 位址（當 `PRINT_MODE=lp` 時使用，例：`ipp://192.168.1.100/ipp/print`） |
-| `PRINTER_NAME` | 選填 | `DailyPaperPrinter` | CUPS 註冊之印表機名稱 |
+| `PRINTER_NAME` | 選填 | `HomePrinter` | CUPS 註冊之印表機名稱 |
 | `ICAL_URLS` | 選填 | - | 行事曆 `.ics` 訂閱網址，多組網址請以半形逗號 `,` 分隔（格式：`標籤\|網址`） |
 | `WEATHER_LAT` | 選填 | `23.9690` | 天氣預報緯度（預設為花蓮縣吉安鄉） |
 | `WEATHER_LON` | 選填 | `121.5680` | 天氣預報經度（預設為花蓮縣吉安鄉） |
