@@ -28,15 +28,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-RUN pip install --no-cache-dir \
-    feedparser \
-    icalendar \
-    recurring-ical-events \
-    requests \
-    jinja2 \
-    playwright
-
-RUN playwright install chromium
+COPY requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+    && playwright install chromium
 
 COPY app.py template.html /app/
 

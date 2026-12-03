@@ -66,18 +66,18 @@ docker build --no-cache -t daily-paper:latest .
 | 參數名稱 | 必填 | 預設值 | 說明 |
 | :--- | :---: | :--- | :--- |
 | `TZ` | 是 | `Asia/Taipei` | 容器時區設定，影響新聞日期、天氣時段與三日行事曆計算 |
-| `PRINT_MODE` | 否 | `none` | 輸出模式：`none`（僅存檔 PDF）、`lp`（透過 CUPS 送印）、`email`（寄送電子郵件） |
+| `PRINT_MODE` | 否 | `lp` | 輸出模式：`lp`（透過 CUPS 送印）、`email`（寄送電子郵件）、`none`（僅存檔 PDF） |
 | `PRINTER_URI` | 選填 | - | 網路印表機 IPP 位址（當 `PRINT_MODE=lp` 時使用，例：`ipp://192.168.1.100/ipp/print`） |
-| `PRINTER_NAME` | 選填 | `HomePrinter` | CUPS 註冊之印表機名稱 |
+| `PRINTER_NAME` | 選填 | `DailyPaperPrinter` | CUPS 註冊之印表機名稱 |
 | `ICAL_URLS` | 選填 | - | 行事曆 `.ics` 訂閱網址，多組網址請以半形逗號 `,` 分隔（格式：`標籤\|網址`） |
-| `WEATHER_LAT` | 選填 | `23.9722` | 天氣預報緯度（預設為花蓮縣吉安鄉） |
-| `WEATHER_LON` | 選填 | `121.5633` | 天氣預報經度（預設為花蓮縣吉安鄉） |
+| `WEATHER_LAT` | 選填 | `23.9690` | 天氣預報緯度（預設為花蓮縣吉安鄉） |
+| `WEATHER_LON` | 選填 | `121.5680` | 天氣預報經度（預設為花蓮縣吉安鄉） |
 | `WEATHER_LOCATION` | 選填 | `花蓮縣吉安鄉` | 報紙右上角天氣區塊顯示之地名 |
-| `SMTP_SERVER` | 選填 | - | SMTP 伺服器位址（當 `PRINT_MODE=email` 時使用） |
-| `SMTP_PORT` | 選填 | `465` | SMTP 連線埠號 |
+| `SMTP_SERVER` | 選填 | `smtp.gmail.com` | SMTP 伺服器位址（當 `PRINT_MODE=email` 時使用） |
+| `SMTP_PORT` | 選填 | `587` | SMTP 連線埠號（支援 `587` STARTTLS 與 `465` SSL） |
 | `SMTP_USER` | 選填 | - | 發信人 Email 帳號 |
 | `SMTP_PASS` | 選填 | - | 發信人 Email 應用程式密碼 |
-| `MAIL_TO` | 選填 | - | 收件人 Email 位址 |
+| `PRINTER_EMAIL` / `MAIL_TO` | 選填 | - | 收件人 Email 位址（設定任一即可） |
 
 ---
 

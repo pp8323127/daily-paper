@@ -15,7 +15,10 @@
       padding: 0;
     }
 
-    body {
+    html, body {
+      width: 192mm;
+      height: 279mm;
+      overflow: hidden;
       background: #ffffff;
       font-family: "Noto Serif CJK TC", "Noto Serif TC", "Source Han Serif TC", "PMingLiU", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", serif;
       color: #1a1a1a;
@@ -23,12 +26,14 @@
 
     .a4-page {
       width: 192mm;
-      height: 279mm;
+      height: 278.5mm;
       background: #fcfaf5;
       padding: 4mm 6mm;
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      page-break-after: avoid;
+      break-after: avoid;
     }
 
     .masthead {
@@ -131,7 +136,7 @@
       padding-bottom: 0.9mm;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
+      justify-content: flex-start;
       overflow: hidden;
     }
 
@@ -152,14 +157,17 @@
       line-height: 1.3;
       text-align: justify;
       color: #222;
-      flex: 1;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 6;
       overflow: hidden;
     }
 
     .news-meta {
       font-size: 6.8pt;
       color: #666;
-      margin-top: 0.4mm;
+      margin-top: auto;
+      padding-top: 0.4mm;
       font-family: "Noto Sans CJK TC", "Noto Sans TC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
       flex-shrink: 0;
     }
@@ -248,7 +256,7 @@
     }
 
     .cal-day-box {
-      flex: 1;
+      flex: 1 1 auto;
       display: flex;
       flex-direction: column;
       min-height: 0;
@@ -393,7 +401,7 @@
         <!-- 1. 天氣 -->
         <div class="weather-box">
           <div class="box-header" style="margin-bottom: 0.5mm; padding-bottom: 0.4mm;">
-            <span>🌤️ {{ weather.location if weather is defined and weather.location else '花蓮縣吉安鄉' }}</span>
+            <span>{{ weather.icon if weather is defined and weather.icon else '🌤️' }} {{ weather.location if weather is defined and weather.location else '花蓮縣吉安鄉' }}</span>
             <span style="font-size: 6.8pt; font-weight: normal;">降雨 {{ weather.max_rain_prob if weather is defined and weather.max_rain_prob is defined else '--' }}% ｜ 濕度 {{ weather.humidity if weather is defined and weather.humidity is defined else '--' }}%</span>
           </div>
           <div class="weather-overview">24H 氣溫：{{ weather.temp_range if weather is defined and weather.temp_range else '--° ~ --°' }}</div>
@@ -438,13 +446,13 @@
               {% endfor %}
             </ul>
             {% else %}
-            <p style="font-size: 7.5pt; color: #555;">今日尚無排定行程，或尚未設定行事曆連結。</p>
+            <p style="font-size: 7.5pt; color: #555;">今日尚無排定行程。</p>
             {% endif %}
           </div>
 
           <div class="cal-day-box cal-future-box">
             <div class="box-header future-header">
-              <span>🗓️ {{ tomorrow_label if tomorrow_label is defined else '明日行事曆' }}</span>
+              <span>📆 {{ tomorrow_label if tomorrow_label is defined else '明日行事曆' }}</span>
               <span style="font-size: 7pt; font-weight: normal;">共 {{ (tomorrow_calendar if tomorrow_calendar is defined else [])|length }} 項</span>
             </div>
             {% set tomorrow_items = tomorrow_calendar if tomorrow_calendar is defined else [] %}

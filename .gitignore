@@ -25,3 +25,11 @@ Icon
 Network Trash Folder
 Temporary Items
 .apdisk
+
+# Generated outputs (may contain personal calendar data)
+output/
+
+# Python cache & environment
+__pycache__/
+*.py[cod]
+.env
