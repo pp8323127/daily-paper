@@ -42,7 +42,7 @@ daily-morning-paper/
 ### 1. 取得專案程式碼
 
 ```bash
-git clone https://github.com/pp8323127/DailyNews.git
+git clone https://github.com/pp8323127/daily-paper.git
 cd DailyNews
 mkdir -p output
 ```
