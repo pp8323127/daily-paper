@@ -284,7 +284,7 @@ PRINT_WAIT_SECONDS = max(0, int(os.getenv("PRINT_WAIT_SECONDS", "120")))
 
 # 新聞顯示數量與摘要長度設定
 NEWS_PER_FEED = max(1, int(os.getenv("NEWS_PER_FEED", "2")))
-NEWS_SUMMARY_MAX_LEN = max(40, int(os.getenv("NEWS_SUMMARY_MAX_LEN", "240")))
+NEWS_SUMMARY_MAX_LEN = max(40, int(os.getenv("NEWS_SUMMARY_MAX_LEN", "350")))
 SUB_NEWS_LIMIT = max(1, int(os.getenv("SUB_NEWS_LIMIT", "10")))
 
 # PRINT_MODE = "email" 設定
