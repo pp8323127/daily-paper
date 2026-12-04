@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import datetime
 import html
+import json
+import logging
 import os
 import random
 import re
@@ -11,6 +13,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from email.message import EmailMessage
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import feedparser
 import icalendar
@@ -19,27 +22,45 @@ import requests
 from jinja2 import Template
 from playwright.sync_api import sync_playwright
 
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s [%(levelname)s] %(message)s",
+)
+logger = logging.getLogger("daily_paper")
+
 BASE_DIR = Path(__file__).resolve().parent
 
 # ================= 設定區 =================
 TIMEZONE_NAME = os.getenv("TZ", "Asia/Taipei").strip() or "Asia/Taipei"
-HTTP_TIMEOUT = int(os.getenv("HTTP_TIMEOUT", "15"))
+HTTP_TIMEOUT = max(3, int(os.getenv("HTTP_TIMEOUT", "15")))
+HTTP_RETRIES = max(0, int(os.getenv("HTTP_RETRIES", "2")))
 
-ICAL_SOURCES = []
+
+def _get_timezone(tz_name: str = TIMEZONE_NAME) -> datetime.tzinfo:
+    """安全取得時區物件；若無效則退回系統本地時區"""
+    try:
+        return ZoneInfo(tz_name)
+    except ZoneInfoNotFoundError:
+        logger.warning("無效的時區設定 %r，退回系統本地時區", tz_name)
+        local_tz = datetime.datetime.now().astimezone().tzinfo
+        return local_tz or datetime.timezone.utc
+
+
+ICAL_SOURCES: list[tuple[str, str]] = []
 raw_urls = [u.strip() for u in os.getenv("ICAL_URLS", "").split(",") if u.strip()]
 for idx, item in enumerate(raw_urls, start=1):
     if "|" in item:
         label, url = item.split("|", 1)
-        ICAL_SOURCES.append((label.strip(), url.strip()))
+        ICAL_SOURCES.append((label.strip() or f"行事曆{idx}", url.strip()))
     else:
         ICAL_SOURCES.append((f"行事曆{idx}", item))
 
 # 花蓮縣吉安鄉座標與 24 小時天氣設定（免 API Key 即可使用 Open-Meteo）
-WEATHER_LOCATION = os.getenv("WEATHER_LOCATION", "花蓮縣吉安鄉").strip()
+WEATHER_LOCATION = os.getenv("WEATHER_LOCATION", "花蓮縣吉安鄉").strip() or "花蓮縣吉安鄉"
 WEATHER_LAT = float(os.getenv("WEATHER_LAT", "23.9690"))
 WEATHER_LON = float(os.getenv("WEATHER_LON", "121.5680"))
 
-# 每日一句語錄庫（共 200 句現代生活、勵志與處世智慧，不含詩詞與古文，每次隨機挑選一則）
+# 每日一句語錄庫（共 200 句現代生活、勵志與處世智慧，不含詩詞與古文）
 DAILY_QUOTES = [
     {"text": "不必急著把所有事一次看清，先踏實走好眼前這一步，路就會慢慢展開。", "author": "晨間隨筆"},
     {"text": "真正的從容，不是事情都照劇本走，而是就算有風浪，心裡也留得住一份定力。", "author": "生活智慧"},
@@ -257,14 +278,14 @@ RSS_FEEDS = [
 PRINT_MODE = os.getenv("PRINT_MODE", "lp").strip().lower()
 
 # PRINT_MODE = "lp" 設定
-PRINTER_NAME = os.getenv("PRINTER_NAME", "HomePrinter").strip()
-PRINTER_URI = os.getenv("PRINTER_URI", "").strip()  # 例如 "ipp://192.168.1.49/ipp/print"
-PRINT_WAIT_SECONDS = int(os.getenv("PRINT_WAIT_SECONDS", "120"))
+PRINTER_NAME = os.getenv("PRINTER_NAME", "HomePrinter").strip() or "HomePrinter"
+PRINTER_URI = os.getenv("PRINTER_URI", "").strip()
+PRINT_WAIT_SECONDS = max(0, int(os.getenv("PRINT_WAIT_SECONDS", "120")))
 
-# 新聞顯示數量與摘要長度設定（維持每分類 2 則，字數酌量收斂以貼合單頁 A4）
-NEWS_PER_FEED = int(os.getenv("NEWS_PER_FEED", "2"))
-NEWS_SUMMARY_MAX_LEN = int(os.getenv("NEWS_SUMMARY_MAX_LEN", "240"))
-SUB_NEWS_LIMIT = int(os.getenv("SUB_NEWS_LIMIT", "10"))
+# 新聞顯示數量與摘要長度設定
+NEWS_PER_FEED = max(1, int(os.getenv("NEWS_PER_FEED", "2")))
+NEWS_SUMMARY_MAX_LEN = max(40, int(os.getenv("NEWS_SUMMARY_MAX_LEN", "240")))
+SUB_NEWS_LIMIT = max(1, int(os.getenv("SUB_NEWS_LIMIT", "10")))
 
 # PRINT_MODE = "email" 設定
 SMTP_SERVER = os.getenv("SMTP_SERVER", "smtp.gmail.com").strip()
@@ -273,8 +294,8 @@ SMTP_USER = os.getenv("SMTP_USER", "").strip()
 SMTP_PASS = os.getenv("SMTP_PASS", "").strip()
 PRINTER_EMAIL = (os.getenv("PRINTER_EMAIL") or os.getenv("MAIL_TO") or "").strip()
 
-TEMPLATE_PATH = os.getenv("TEMPLATE_PATH", str(BASE_DIR / "template.html"))
-OUTPUT_DIR = os.getenv("OUTPUT_DIR", str(BASE_DIR / "output"))
+TEMPLATE_PATH = Path(os.getenv("TEMPLATE_PATH", str(BASE_DIR / "template.html")))
+OUTPUT_DIR = Path(os.getenv("OUTPUT_DIR", str(BASE_DIR / "output")))
 # ==========================================
 
 WMO_CODE_MAP = {
@@ -328,12 +349,27 @@ def _wmo_icon(code: int) -> str:
     return "🌤️"
 
 
-def _http_get(url: str, *, params: dict | None = None, timeout: int = HTTP_TIMEOUT) -> requests.Response:
-    """發送帶逾時與 User-Agent 的 HTTP GET 請求"""
-    headers = {"User-Agent": "DailyMorningPaper/1.0"}
-    resp = requests.get(url, params=params, headers=headers, timeout=timeout)
-    resp.raise_for_status()
-    return resp
+def _http_get(
+    url: str,
+    *,
+    params: dict | None = None,
+    timeout: int = HTTP_TIMEOUT,
+    retries: int = HTTP_RETRIES,
+) -> requests.Response:
+    """發送帶逾時、重試與 User-Agent 的 HTTP GET 請求"""
+    headers = {"User-Agent": "DailyMorningPaper/1.1"}
+    last_exc: Exception | None = None
+    for attempt in range(retries + 1):
+        try:
+            resp = requests.get(url, params=params, headers=headers, timeout=timeout)
+            resp.raise_for_status()
+            return resp
+        except Exception as exc:
+            last_exc = exc
+            if attempt < retries:
+                time.sleep(0.5 * (2 ** attempt))
+    assert last_exc is not None
+    raise last_exc
 
 
 def _truncate_text(text: str, max_len: int) -> str:
@@ -350,14 +386,59 @@ def clean_html(text: str) -> str:
     return " ".join(stripped.split())
 
 
-def pick_daily_quote() -> dict:
-    """隨機挑選一段勵志、有意義或名言語句作為每日一句"""
+def pick_daily_quote(
+    quotes: list[dict] = DAILY_QUOTES,
+    state_dir: str | Path = OUTPUT_DIR,
+    persist_history: bool = True,
+) -> dict:
+    """挑選每日一句；若啟用持久化紀錄，則在整輪語錄用完前不重複"""
+    if not quotes:
+        return {"text": "今天也穩穩往前走。", "author": "日常提醒"}
+
     rng = random.SystemRandom()
-    return rng.choice(DAILY_QUOTES)
+    if not persist_history:
+        return rng.choice(quotes)
+
+    total = len(quotes)
+    state_path = Path(state_dir) / "quote_history.json"
+    used_indices: list[int] = []
+
+    try:
+        Path(state_dir).mkdir(parents=True, exist_ok=True)
+        if state_path.exists():
+            raw = json.loads(state_path.read_text(encoding="utf-8"))
+            if isinstance(raw, list):
+                used_indices = [i for i in raw if isinstance(i, int) and 0 <= i < total]
+    except Exception as exc:
+        logger.debug("讀取語錄歷史紀錄失敗，改以空白紀錄重新開始：%s", exc)
+        used_indices = []
+
+    used_set = set(used_indices)
+    available = [i for i in range(total) if i not in used_set]
+    if not available:
+        used_indices = []
+        available = list(range(total))
+
+    picked_idx = rng.choice(available)
+    used_indices.append(picked_idx)
+
+    try:
+        tmp_path = state_path.with_suffix(".json.tmp")
+        tmp_path.write_text(json.dumps(used_indices, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp_path.replace(state_path)
+    except Exception as exc:
+        logger.warning("寫入語錄歷史紀錄失敗（不影響本次產出）：%s", exc)
+
+    return quotes[picked_idx]
 
 
-def fetch_24h_weather(location: str = WEATHER_LOCATION, lat: float = WEATHER_LAT, lon: float = WEATHER_LON) -> dict:
-    """抓取指定地點未來 24 小時天氣概況（溫度區間、降雨機率、濕度與 8 個時段摘要）"""
+def fetch_24h_weather(
+    location: str = WEATHER_LOCATION,
+    lat: float = WEATHER_LAT,
+    lon: float = WEATHER_LON,
+    tz_name: str = TIMEZONE_NAME,
+) -> dict:
+    """抓取指定地點未來 24 小時天氣概況（溫度區間、降雨機率、濕度與 8 個逐 3 小時時段）"""
     fallback = {
         "location": location,
         "icon": "🌤️",
@@ -375,7 +456,7 @@ def fetch_24h_weather(location: str = WEATHER_LOCATION, lat: float = WEATHER_LAT
                 "latitude": lat,
                 "longitude": lon,
                 "hourly": "temperature_2m,relative_humidity_2m,precipitation_probability,weather_code",
-                "timezone": TIMEZONE_NAME,
+                "timezone": tz_name,
                 "forecast_days": 2,
             },
         )
@@ -390,7 +471,8 @@ def fetch_24h_weather(location: str = WEATHER_LOCATION, lat: float = WEATHER_LAT
         if not times or not temps:
             return fallback
 
-        now_naive = datetime.datetime.now().replace(tzinfo=None)
+        local_tz = _get_timezone(tz_name)
+        now_naive = datetime.datetime.now(local_tz).replace(tzinfo=None)
         start_idx = max(0, len(times) - 24)
         for idx, t_str in enumerate(times):
             try:
@@ -419,7 +501,7 @@ def fetch_24h_weather(location: str = WEATHER_LOCATION, lat: float = WEATHER_LAT
             try:
                 slot_time = datetime.datetime.fromisoformat(times[idx]).strftime("%H:%M")
             except ValueError:
-                slot_time = times[idx][-5:]
+                slot_time = str(times[idx])[-5:]
 
             code_val = int(codes[idx]) if idx < len(codes) and codes[idx] is not None else -1
             t_val = temps[idx] if idx < len(temps) and temps[idx] is not None else None
@@ -444,6 +526,7 @@ def fetch_24h_weather(location: str = WEATHER_LOCATION, lat: float = WEATHER_LAT
             "note": "",
         }
     except Exception as exc:
+        logger.warning("抓取 24H 天氣失敗：%s", exc)
         return {
             **fallback,
             "note": f"天氣讀取失敗：{clean_html(str(exc))[:36]}",
@@ -454,7 +537,7 @@ def _expand_event_days(
     ev,
     source_name: str,
     target_days: list[datetime.date],
-    local_tz: datetime.tzinfo | None,
+    local_tz: datetime.tzinfo,
 ) -> list[tuple[datetime.date, dict]]:
     """將單一 iCal 事件展開到目標日期（支援時區轉換與跨日/全天事件）"""
     dtstart_prop = ev.get("DTSTART")
@@ -468,6 +551,8 @@ def _expand_event_days(
     location = clean_html(str(ev.get("LOCATION") or ""))
 
     is_timed = isinstance(dtstart, datetime.datetime)
+    dtend_local: datetime.datetime | None = None
+
     if is_timed:
         dt_local = dtstart.astimezone(local_tz) if dtstart.tzinfo is not None else dtstart.replace(tzinfo=local_tz)
         start_date = dt_local.date()
@@ -488,7 +573,7 @@ def _expand_event_days(
         end_date = max(start_date, dtend - datetime.timedelta(days=1)) if isinstance(dtend, datetime.date) else start_date
         start_time = "全天"
 
-    results = []
+    results: list[tuple[datetime.date, dict]] = []
     for day in target_days:
         if not (start_date <= day <= end_date):
             continue
@@ -499,10 +584,11 @@ def _expand_event_days(
         elif day == start_date:
             time_str = start_time
             sort_key = start_time
-        elif isinstance(dtend, datetime.datetime) and day == dtend_local.date():
+        elif dtend_local is not None and day == dtend_local.date():
             time_str = f"至 {dtend_local:%H:%M}"
         else:
             time_str = "跨日續行"
+
         results.append((
             day,
             {
@@ -522,18 +608,19 @@ def _fetch_single_calendar(
     start_dt: datetime.datetime,
     end_dt: datetime.datetime,
     target_days: list[datetime.date],
-    local_tz: datetime.tzinfo | None,
+    local_tz: datetime.tzinfo,
 ) -> list[tuple[datetime.date, dict]]:
     """抓取並解析單一 iCal 訂閱來源"""
     try:
         resp = _http_get(url)
         cal = icalendar.Calendar.from_ical(resp.content)
         events = recurring_ical_events.of(cal).between(start_dt, end_dt)
-        items = []
+        items: list[tuple[datetime.date, dict]] = []
         for ev in events:
             items.extend(_expand_event_days(ev, source_name, target_days, local_tz))
         return items
     except Exception as exc:
+        logger.warning("行事曆 %r 讀取失敗：%s", source_name, exc)
         return [(
             target_days[0],
             {
@@ -546,14 +633,17 @@ def _fetch_single_calendar(
         )]
 
 
-def fetch_multi_calendar(sources: list[tuple[str, str]]) -> dict[str, list[dict]]:
+def fetch_multi_calendar(
+    sources: list[tuple[str, str]] = ICAL_SOURCES,
+    tz_name: str = TIMEZONE_NAME,
+) -> dict[str, list[dict]]:
     """並行抓取多組 iCal 網址的『今天』、『明天』與『後日』行事曆事件，分別依時間排序"""
-    today = datetime.date.today()
+    local_tz = _get_timezone(tz_name)
+    today = datetime.datetime.now(local_tz).date()
     tomorrow = today + datetime.timedelta(days=1)
     day3 = today + datetime.timedelta(days=2)
     target_days = [today, tomorrow, day3]
 
-    local_tz = datetime.datetime.now().astimezone().tzinfo
     start_dt = datetime.datetime.combine(today, datetime.time.min, tzinfo=local_tz)
     end_dt = datetime.datetime.combine(day3, datetime.time.max, tzinfo=local_tz)
 
@@ -580,6 +670,20 @@ def fetch_multi_calendar(sources: list[tuple[str, str]]) -> dict[str, list[dict]
     }
 
 
+def _extract_entry_summary(entry: dict) -> str:
+    """從 RSS entry 擷取最合適的摘要文字"""
+    for key in ("summary", "description"):
+        val = entry.get(key)
+        if isinstance(val, str) and val.strip():
+            return clean_html(val)
+    content = entry.get("content")
+    if isinstance(content, list) and content:
+        first_val = content[0].get("value") if isinstance(content[0], dict) else ""
+        if first_val:
+            return clean_html(str(first_val))
+    return ""
+
+
 def _fetch_single_feed(category: str, url: str) -> tuple[str, list, Exception | None]:
     """抓取並解析單一 RSS 來源"""
     try:
@@ -589,14 +693,20 @@ def _fetch_single_feed(category: str, url: str) -> tuple[str, list, Exception | 
             raise ValueError(str(getattr(feed, "bozo_exception", "RSS 解析失敗")))
         return category, list(feed.entries), None
     except Exception as exc:
+        logger.warning("RSS 分類 %r 抓取失敗：%s", category, exc)
         return category, [], exc
 
 
-def fetch_news(feeds: list[tuple[str, str]]) -> list[dict]:
+def fetch_news(
+    feeds: list[tuple[str, str]] = RSS_FEEDS,
+    *,
+    per_feed: int = NEWS_PER_FEED,
+    max_len: int = NEWS_SUMMARY_MAX_LEN,
+) -> list[dict]:
     """並行抓取各分類 RSS 前 N 則不重複新聞並限制摘要字數"""
-    per_feed = max(1, NEWS_PER_FEED)
-    max_len = max(40, NEWS_SUMMARY_MAX_LEN)
-    short_len = max(25, max_len // 2)
+    safe_per_feed = max(1, per_feed)
+    safe_max_len = max(40, max_len)
+    short_len = max(25, safe_max_len // 2)
 
     if not feeds:
         return []
@@ -604,7 +714,7 @@ def fetch_news(feeds: list[tuple[str, str]]) -> list[dict]:
     with ThreadPoolExecutor(max_workers=min(6, len(feeds))) as executor:
         feed_results = list(executor.map(lambda pair: _fetch_single_feed(pair[0], pair[1]), feeds))
 
-    articles = []
+    articles: list[dict] = []
     seen_titles: set[str] = set()
     for category, entries, err in feed_results:
         if err is not None:
@@ -618,21 +728,21 @@ def fetch_news(feeds: list[tuple[str, str]]) -> list[dict]:
 
         collected = 0
         for entry in entries:
-            title = clean_html(entry.get("title", "")) or "無標題"
+            title = clean_html(str(entry.get("title") or "")) or "無標題"
             norm_title = title.casefold()
             if title != "無標題" and norm_title in seen_titles:
                 continue
             seen_titles.add(norm_title)
 
-            summary = clean_html(entry.get("summary", ""))
+            summary = _extract_entry_summary(entry)
             articles.append({
                 "category": category,
                 "title": title,
-                "summary": _truncate_text(summary, max_len),
+                "summary": _truncate_text(summary, safe_max_len),
                 "short_summary": _truncate_text(summary, short_len),
             })
             collected += 1
-            if collected >= per_feed:
+            if collected >= safe_per_feed:
                 break
 
     return articles
@@ -643,14 +753,23 @@ def render_pdf(
     calendar_data: dict[str, list[dict]],
     weather_data: dict | None = None,
     daily_quote: dict | None = None,
+    *,
+    template_path: str | Path = TEMPLATE_PATH,
+    output_dir: str | Path = OUTPUT_DIR,
+    tz_name: str = TIMEZONE_NAME,
+    sub_news_limit: int = SUB_NEWS_LIMIT,
 ) -> str:
     """填入 Jinja2 模板並轉出單頁 A4 PDF"""
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
-    with open(TEMPLATE_PATH, "r", encoding="utf-8") as f:
-        tpl = Template(f.read(), autoescape=True)
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
 
+    tpl_text = Path(template_path).read_text(encoding="utf-8")
+    tpl = Template(tpl_text, autoescape=True)
+
+    local_tz = _get_timezone(tz_name)
+    now = datetime.datetime.now(local_tz)
     weekdays = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
-    now = datetime.datetime.now()
+    cn_weekdays = ["一", "二", "三", "四", "五", "六", "日"]
     date_str = f"{now.year}年{now.month:02d}月{now.day:02d}日 {weekdays[now.weekday()]}"
 
     headline = news_list[0] if news_list else {
@@ -658,9 +777,8 @@ def render_pdf(
         "title": "今日尚無新聞資料",
         "summary": "請檢查 RSS 來源或網路連線。",
     }
-    sub_news = news_list[1 : 1 + max(1, SUB_NEWS_LIMIT)]
+    sub_news = news_list[1 : 1 + max(1, sub_news_limit)]
 
-    cn_weekdays = ["一", "二", "三", "四", "五", "六", "日"]
     today_date = now.date()
     tomorrow_date = today_date + datetime.timedelta(days=1)
     day3_date = today_date + datetime.timedelta(days=2)
@@ -688,15 +806,15 @@ def render_pdf(
         calendar_list=today_calendar + tomorrow_calendar + day3_calendar,
     )
 
-    html_path = Path(OUTPUT_DIR) / "today_news.html"
-    pdf_path = Path(OUTPUT_DIR) / "today_news.pdf"
-
+    html_path = out_dir / "today_news.html"
+    pdf_path = out_dir / "today_news.pdf"
     html_path.write_text(html_content, encoding="utf-8")
 
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--no-sandbox"])
         try:
             page = browser.new_page()
+            page.set_default_timeout(30000)
             page.goto(html_path.resolve().as_uri(), wait_until="networkidle")
             page.pdf(path=str(pdf_path), format="A4", print_background=True)
         finally:
@@ -705,7 +823,7 @@ def render_pdf(
     return str(pdf_path)
 
 
-def print_via_lp(pdf_path: str):
+def print_via_lp(pdf_path: str) -> None:
     """啟動 CUPS 並將 A4 PDF 送往 Wi-Fi 網路印表機"""
     subprocess.run(["service", "cups", "start"], check=False)
 
@@ -784,17 +902,18 @@ def main() -> None:
         cal = cal_fut.result()
         weather = weather_fut.result()
 
-    quote = pick_daily_quote()
+    quote = pick_daily_quote(DAILY_QUOTES, OUTPUT_DIR, persist_history=True)
     pdf_path = render_pdf(news, cal, weather, quote)
 
+    now_str = datetime.datetime.now(_get_timezone()).strftime("%Y-%m-%d %H:%M:%S")
     if PRINT_MODE == "none":
-        print(f"[{datetime.datetime.now()}] 已產出 PDF（略過列印）：{pdf_path}")
+        print(f"[{now_str}] 已產出 PDF（略過列印）：{pdf_path}")
     elif PRINT_MODE == "email":
         print_via_email(pdf_path)
-        print(f"[{datetime.datetime.now()}] 完成產出與 Email 送印：{pdf_path}")
+        print(f"[{now_str}] 完成產出與 Email 送印：{pdf_path}")
     else:
         print_via_lp(pdf_path)
-        print(f"[{datetime.datetime.now()}] 完成產出與送印：{pdf_path}")
+        print(f"[{now_str}] 完成產出與送印：{pdf_path}")
 
 
 if __name__ == "__main__":
