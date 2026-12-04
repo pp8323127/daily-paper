@@ -17,7 +17,7 @@
 ## 📁 專案目錄結構
 
 ```text
-daily-morning-paper/
+daily-paper/
 ├── app.py               # 主程式：抓取 RSS、天氣、行事曆並渲染 PDF 與處理列印
 ├── template.html        # A4 報紙版面 HTML/CSS 樣板
 ├── requirements.txt     # Python 相依套件清單
