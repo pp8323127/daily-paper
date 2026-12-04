@@ -43,7 +43,7 @@ daily-morning-paper/
 
 ```bash
 git clone https://github.com/pp8323127/daily-paper.git
-cd DailyNews
+cd daily-paper
 mkdir -p output
 ```
 
