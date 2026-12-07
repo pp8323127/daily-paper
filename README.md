@@ -83,6 +83,28 @@ docker build --no-cache -t daily-paper:latest .
 
 ---
 
+## 📅 取得 Google 日曆 `.ics` 訂閱網址步驟
+
+若要將 Google 日曆的行程同步顯示於晨報右側，請依照以下步驟取得專屬 `.ics` 連結（建議使用電腦版網頁操作）：
+
+1. 開啟電腦瀏覽器並前往 [Google 日曆](https://calendar.google.com/)。
+2. 在左側「我的日曆」或「其他日曆」清單中，將滑鼠移至要匯出的日曆名稱上，點擊右側的 **`⋮`（選項）** ＞ **設定和共用**。
+3. 向下捲動至 **「整合日曆」** 區塊，找到以下任一網址並點擊複製：
+   - **iCal 格式的私人網址（推薦）**：適合個人或未公開的私人日曆，無需將日曆設為公開即可讀取行程。
+   - **iCal 格式的公開網址**：僅在該日曆已勾選「設為公開」時有效。
+4. 取得的網址格式如下（結尾必為 `basic.ics`）：
+   ```text
+   https://calendar.google.com/calendar/ical/你的日曆ID/private-xxxxxxxxxx/basic.ics
+   ```
+5. 將複製的網址填入 `ICAL_URLS` 環境變數中，前方可加上 `標籤|` 作為報紙上的分類標記，多組日曆請以半形逗號 `,` 串接：
+   ```text
+   工作|https://calendar.google.com/calendar/ical/.../basic.ics,生活|https://calendar.google.com/calendar/ical/.../basic.ics
+   ```
+
+> **安全性提醒**：**「iCal 格式的私人網址」** 包含存取權杖，任何人取得該網址都能檢視你的行程，請妥善保存並避免直接公開上傳至公開的 Git 儲存庫。若不慎外洩，可回到 Google 日曆「整合日曆」頁面點擊 **重設** 讓舊網址失效。
+
+---
+
 ## ▶️ 執行方式
 
 ### 模式 A：測試模式（僅產出 PDF 至本機資料夾）
