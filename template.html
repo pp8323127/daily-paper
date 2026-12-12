@@ -462,7 +462,7 @@
               <div class="weather-slot-time">{{ slot.time }}</div>
               <div>{{ slot.condition }}</div>
               <div class="weather-slot-temp">{{ slot.temp }} ({{ slot.apparent_temp }})</div>
-              <div>雨 {{ slot.rain_prob }}%</div>
+              <div>雨 {{ slot.rain_prob }}{{ "%" if slot.rain_prob is number else "" }}</div>
             </div>
             {% endfor %}
           </div>

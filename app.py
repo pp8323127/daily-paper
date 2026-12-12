@@ -618,7 +618,7 @@ def fetch_24h_weather(
                 "condition": WMO_CODE_MAP.get(pt.code, "多雲"),
                 "temp": f"{round(pt.temp)}°" if pt.temp is not None else "--°",
                 "apparent_temp": f"{round(app_val)}°" if app_val is not None else "--°",
-                "rain_prob": int(pt.rain_prob or 0),
+                "rain_prob": int(pt.rain_prob) if pt.rain_prob is not None else "—",
             })
 
         return {
