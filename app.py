@@ -351,8 +351,9 @@ def _wmo_icon(code: int) -> str:
 
 def _deg_to_dir(deg: float) -> str:
     """將風向角度轉為中文方位"""
-    dirs = ["偏北風", "東北風", "偏東風", "東南風", "偏南風", "西南風", "偏西風", "西北風"]
-    return dirs[round(deg / 45) % 8]
+    dirs = ["北風", "東北風", "東風", "東南風", "南風", "西南風", "西風", "西北風"]
+    idx = int((deg + 22.5) // 45) % 8
+    return dirs[idx]
 
 
 def _http_get(
@@ -363,7 +364,7 @@ def _http_get(
     retries: int = HTTP_RETRIES,
 ) -> requests.Response:
     """發送帶逾時、重試與 User-Agent 的 HTTP GET 請求"""
-    headers = {"User-Agent": "DailyMorningPaper/1.1"}
+    headers = {"User-Agent": "DailyMorningPaper/1.2"}
     last_exc: Exception | None = None
     for attempt in range(retries + 1):
         try:
@@ -443,15 +444,18 @@ def generate_weather_tip(
     win_temps: list[float],
     win_apparent: list[float],
     win_rains: list[int],
+    win_precips: list[float],
     win_codes: list[int],
     win_vis: list[float],
     win_gusts: list[float],
     win_dirs: list[float],
+    win_hum: list[float],
+    win_uv: list[float],
 ) -> str:
-    """根據未來 24 小時逐時數據，生成約 80-115 字的豐富白話天氣導讀"""
+    """根據未來 24 小時逐時數據，生成約 90-140 字的豐富白話氣象叮嚀"""
     paragraphs: list[str] = []
 
-    # 1. 濃霧與能見度時段分析
+    # 1. 濃霧與低能見度時段分析
     fog_hours = [
         win_times[i][-5:]
         for i in range(len(win_times))
@@ -460,68 +464,76 @@ def generate_weather_tip(
     ]
     if fog_hours:
         min_vis_m = round(min(win_vis)) if win_vis else 500
-        start_fog = fog_hours[0]
-        end_fog = fog_hours[-1]
+        start_fog, end_fog = fog_hours[0], fog_hours[-1]
         if start_fog == end_fog:
             paragraphs.append(
-                f"{start_fog} 前後易有局部霧氣（能見度約 {min_vis_m} 公尺），早起外出或騎車請放慢車速、開啟霧燈留意視線。"
+                f"{start_fog} 前後局部易有霧氣（能見度約 {min_vis_m} 公尺），早起外出或騎車請減速留意視線。"
             )
         else:
             paragraphs.append(
-                f"{start_fog} 至 {end_fog} 期間易有濃霧籠罩，能見度最低僅約 {min_vis_m} 公尺，清晨通勤或騎車出門務必減速慢行並注意行車視線。"
+                f"{start_fog} 至 {end_fog} 期間易有濃霧籠罩，能見度最低僅約 {min_vis_m} 公尺，清晨通勤或騎車務必放慢車速、開啟車燈。"
             )
 
-    # 2. 氣溫起伏、體感與穿衣建議
+    # 2. 降雨時段、累積雨量與雨具建議
+    rainy_hours = [
+        win_times[i][-5:]
+        for i in range(len(win_times))
+        if i < len(win_rains) and win_rains[i] >= 35
+    ]
+    max_rain = max(win_rains) if win_rains else 0
+    total_precip = round(sum(win_precips), 1) if win_precips else 0.0
+    if rainy_hours:
+        r_start, r_end = rainy_hours[0], rainy_hours[-1]
+        time_span = f"{r_start} 前後" if r_start == r_end else f"{r_start} 至 {r_end}"
+        rain_detail = f"（最高 {max_rain}%，累積約 {total_precip} mm）" if total_precip > 0 else f"（最高 {max_rain}%）"
+        paragraphs.append(
+            f"降雨機率集中於 {time_span}{rain_detail}，出門請隨身攜帶折疊傘或防雨外套。"
+        )
+    elif max_rain >= 20:
+        paragraphs.append(f"局部時段雲量增多、偶有零星飄雨機會（機率 {max_rain}%），遠行可備把輕便雨傘。")
+    else:
+        paragraphs.append("未來 24 小時整體降雨機率低、天氣乾爽，相當適合安排戶外活動或採買行程。")
+
+    # 3. 氣溫起伏、體感溫度與穿衣建議
     if win_temps:
         min_t = round(min(win_temps))
         max_t = round(max(win_temps))
         diff_t = max_t - min_t
         max_app = round(max(win_apparent)) if win_apparent else max_t
+        min_app = round(min(win_apparent)) if win_apparent else min_t
 
-        if diff_t >= 8:
-            app_note = f"（體感可達 {max_app}°）" if max_app - max_t >= 2 else ""
+        if diff_t >= 7:
+            app_note = f"（中午體感上看 {max_app}°）" if max_app - max_t >= 2 else ""
             paragraphs.append(
-                f"今日氣溫起伏明顯，低溫 {min_t}°、中午回升至 {max_t}°{app_note}，日夜溫差高達 {diff_t}°，建議採洋蔥式穿法，方便隨氣溫增減衣物。"
+                f"今日氣溫起伏明顯，低溫 {min_t}°、白天回升至 {max_t}°{app_note}，日夜溫差達 {diff_t}°，建議採洋蔥式穿法方便隨時增減衣物。"
             )
         elif max_app >= 31:
             paragraphs.append(
-                f"白天氣溫上看 {max_t}°、中午體感偏悶熱達 {max_app}°，戶外活動請多補充水分並留意防曬。"
+                f"白天氣溫可達 {max_t}°、中午體感悶熱達 {max_app}°，戶外活動請多補充水分並留意防曬。"
             )
         elif min_t <= 16:
             paragraphs.append(
-                f"全天氣溫偏涼（{min_t}° ~ {max_t}°），早晚寒意較重，出門請記得穿上防風保暖外套。"
+                f"全天氣溫偏涼（{min_t}° ~ {max_t}°，體感最低 {min_app}°），早晚寒意較重，外出請穿好保暖防風外套。"
             )
         else:
             paragraphs.append(
-                f"氣溫介於 {min_t}° 至 {max_t}° 之間，整體體感舒適宜人，日常薄長袖搭配輕便外搭即可。"
+                f"氣溫介於 {min_t}° 至 {max_t}° 之間，整體體感舒適宜人，穿著薄長袖搭配輕便外搭即可。"
             )
 
-    # 3. 降雨時段與雨具提醒
-    rainy_hours = [
-        win_times[i][-5:]
-        for i in range(len(win_times))
-        if i < len(win_rains) and win_rains[i] >= 40
-    ]
-    max_rain = max(win_rains) if win_rains else 0
-    if rainy_hours:
-        r_start, r_end = rainy_hours[0], rainy_hours[-1]
-        time_span = f"{r_start} 前後" if r_start == r_end else f"{r_start} 至 {r_end}"
-        paragraphs.append(
-            f"降雨機率集中於 {time_span}（最高 {max_rain}%），出門請隨身攜帶折疊傘或雨具以備不時之需。"
-        )
-    elif max_rain >= 25:
-        paragraphs.append(f"雲量偶爾增多、局部有零星短暫飄雨機會（機率 {max_rain}%），遠行可備把輕便雨傘。")
-
-    # 4. 強陣風補充提醒（若前面段落未滿 3 段才補充，避免高度過度撐開）
+    # 4. 風勢、紫外線與濕度補充提醒
     max_gust = round(max(win_gusts)) if win_gusts else 0
-    if max_gust >= 30 and len(paragraphs) < 3:
+    max_uv = max(win_uv) if win_uv else 0
+    avg_hum = round(sum(win_hum) / len(win_hum)) if win_hum else 0
+
+    if max_gust >= 30:
         dom_dir = _deg_to_dir(win_dirs[len(win_dirs) // 2]) if win_dirs else "陣風"
-        paragraphs.append(f"午後{dom_dir}增強，最大陣風可達 {max_gust} km/h，騎車經過空曠路段請留意側風。")
+        paragraphs.append(f"部分時段{dom_dir}增強，最大陣風可達 {max_gust} km/h，騎車經過空曠路段請留意側風。")
+    elif max_uv >= 6:
+        paragraphs.append(f"中午紫外線指數偏強（最高 {round(max_uv)}），正午外出建議做好防曬遮陽。")
+    elif avg_hum >= 85:
+        paragraphs.append(f"環境平均濕度高達 {avg_hum}%，體感較為潮濕悶重，室內可適時開啟除濕。")
 
-    if not paragraphs:
-        return "未來 24 小時天氣穩定晴朗、風力微弱，能見度與氣溫都相當舒適，非常適合安排戶外走走或採買行程。"
-
-    return "".join(paragraphs[:3])
+    return "".join(paragraphs[:4])
 
 
 def fetch_24h_weather(
@@ -530,7 +542,7 @@ def fetch_24h_weather(
     lon: float = WEATHER_LON,
     tz_name: str = TIMEZONE_NAME,
 ) -> dict:
-    """抓取指定地點未來 24 小時天氣概況（溫度區間、降雨機率、濕度、8 個逐 3 小時時段與白話導讀）"""
+    """抓取指定地點未來 24 小時天氣概況（溫度區間、體感溫度、降雨機率、濕度、8 個逐 3 小時時段與豐富氣象叮嚀）"""
     fallback = {
         "location": location,
         "icon": "🌤️",
@@ -539,6 +551,7 @@ def fetch_24h_weather(
         "max_rain_prob": "--",
         "humidity": "--",
         "slots": [],
+        "tip": "",
         "note": "目前無法取得天氣資料，請稍後再試。",
     }
     try:
@@ -548,9 +561,9 @@ def fetch_24h_weather(
                 "latitude": lat,
                 "longitude": lon,
                 "hourly": (
-                    "temperature_2m,relative_humidity_2m,apparent_temperature,"
-                    "precipitation_probability,weather_code,visibility,"
-                    "wind_gusts_10m,wind_direction_10m"
+                    "temperature_2m,apparent_temperature,relative_humidity_2m,"
+                    "precipitation_probability,precipitation,weather_code,visibility,"
+                    "wind_gusts_10m,wind_direction_10m,uv_index"
                 ),
                 "timezone": tz_name,
                 "forecast_days": 2,
@@ -563,10 +576,12 @@ def fetch_24h_weather(
         apparent_temps = hourly.get("apparent_temperature", [])
         humidities = hourly.get("relative_humidity_2m", [])
         rain_probs = hourly.get("precipitation_probability", [])
+        precips = hourly.get("precipitation", [])
         codes = hourly.get("weather_code", [])
         visibilities = hourly.get("visibility", [])
-        gusts = hourly.get("wind_gusts_10m", [])
+        wind_gusts = hourly.get("wind_gusts_10m", [])
         wind_dirs = hourly.get("wind_direction_10m", [])
+        uvs = hourly.get("uv_index", [])
 
         if not times or not temps:
             return fallback
@@ -585,30 +600,21 @@ def fetch_24h_weather(
         end_idx = min(len(times), start_idx + 24)
         window_indices = list(range(start_idx, end_idx)) or list(range(min(len(times), 24)))
 
-        win_times = [times[i] for i in window_indices if i < len(times)]
+        win_times = [times[i] for i in window_indices]
         win_temps = [temps[i] for i in window_indices if i < len(temps) and temps[i] is not None]
         win_apparent = [apparent_temps[i] for i in window_indices if i < len(apparent_temps) and apparent_temps[i] is not None]
-        win_rains = [int(rain_probs[i]) for i in window_indices if i < len(rain_probs) and rain_probs[i] is not None]
-        win_hum = [humidities[i] for i in window_indices if i < len(humidities) and humidities[i] is not None]
+        win_rains = [rain_probs[i] for i in window_indices if i < len(rain_probs) and rain_probs[i] is not None]
+        win_precips = [precips[i] for i in window_indices if i < len(precips) and precips[i] is not None]
         win_codes = [int(codes[i]) for i in window_indices if i < len(codes) and codes[i] is not None]
         win_vis = [visibilities[i] for i in window_indices if i < len(visibilities) and visibilities[i] is not None]
-        win_gusts = [gusts[i] for i in window_indices if i < len(gusts) and gusts[i] is not None]
+        win_gusts = [wind_gusts[i] for i in window_indices if i < len(wind_gusts) and wind_gusts[i] is not None]
         win_dirs = [wind_dirs[i] for i in window_indices if i < len(wind_dirs) and wind_dirs[i] is not None]
+        win_hum = [humidities[i] for i in window_indices if i < len(humidities) and humidities[i] is not None]
+        win_uv = [uvs[i] for i in window_indices if i < len(uvs) and uvs[i] is not None]
 
         temp_range = f"{round(min(win_temps))}° ~ {round(max(win_temps))}°" if win_temps else "--° ~ --°"
         max_rain = int(max(win_rains)) if win_rains else "--"
         avg_hum = round(sum(win_hum) / len(win_hum)) if win_hum else "--"
-
-        weather_tip = generate_weather_tip(
-            win_times=win_times,
-            win_temps=win_temps,
-            win_apparent=win_apparent,
-            win_rains=win_rains,
-            win_codes=win_codes,
-            win_vis=win_vis,
-            win_gusts=win_gusts,
-            win_dirs=win_dirs,
-        )
 
         slots = []
         for offset in (0, 3, 6, 9, 12, 15, 18, 21):
@@ -622,14 +628,30 @@ def fetch_24h_weather(
 
             code_val = int(codes[idx]) if idx < len(codes) and codes[idx] is not None else -1
             t_val = temps[idx] if idx < len(temps) and temps[idx] is not None else None
+            app_val = apparent_temps[idx] if idx < len(apparent_temps) and apparent_temps[idx] is not None else t_val
             r_val = rain_probs[idx] if idx < len(rain_probs) and rain_probs[idx] is not None else 0
 
             slots.append({
                 "time": slot_time,
                 "condition": WMO_CODE_MAP.get(code_val, "多雲"),
                 "temp": f"{round(t_val)}°" if t_val is not None else "--°",
+                "apparent_temp": f"{round(app_val)}°" if app_val is not None else "--°",
                 "rain_prob": int(r_val),
             })
+
+        tip_text = generate_weather_tip(
+            win_times=win_times,
+            win_temps=win_temps,
+            win_apparent=win_apparent,
+            win_rains=win_rains,
+            win_precips=win_precips,
+            win_codes=win_codes,
+            win_vis=win_vis,
+            win_gusts=win_gusts,
+            win_dirs=win_dirs,
+            win_hum=win_hum,
+            win_uv=win_uv,
+        )
 
         first_code = int(codes[start_idx]) if start_idx < len(codes) and codes[start_idx] is not None else -1
         return {
@@ -640,7 +662,8 @@ def fetch_24h_weather(
             "max_rain_prob": max_rain,
             "humidity": avg_hum,
             "slots": slots,
-            "note": weather_tip,
+            "tip": tip_text,
+            "note": "",
         }
     except Exception as exc:
         logger.warning("抓取 24H 天氣失敗：%s", exc)
