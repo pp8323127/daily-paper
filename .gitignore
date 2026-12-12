@@ -27,7 +27,7 @@ Temporary Items
 .apdisk
 
 # Generated outputs (may contain personal calendar data)
-#output/
+output/
 today_news.pdf
 today_news.html
 

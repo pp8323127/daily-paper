@@ -33,32 +33,55 @@ logger = logging.getLogger("daily_paper")
 
 BASE_DIR = Path(__file__).resolve().parent
 
+
+def _env_int(name: str, default: int) -> int:
+    raw = (os.getenv(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        logger.warning("環境變數 %s=%r 格式無效，改用預設值 %d", name, raw, default)
+        return default
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = (os.getenv(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        logger.warning("環境變數 %s=%r 格式無效，改用預設值 %s", name, raw, default)
+        return default
+
+
 # ================= 設定區 =================
-TIMEZONE_NAME = os.getenv("TZ", "Asia/Taipei").strip() or "Asia/Taipei"
-HTTP_TIMEOUT = max(3, int(os.getenv("HTTP_TIMEOUT", "15")))
-HTTP_RETRIES = max(0, int(os.getenv("HTTP_RETRIES", "2")))
+TIMEZONE_NAME = (os.getenv("TZ") or "").strip() or "Asia/Taipei"
+HTTP_TIMEOUT = max(3, _env_int("HTTP_TIMEOUT", 15))
+HTTP_RETRIES = max(0, _env_int("HTTP_RETRIES", 2))
 
-WEATHER_LOCATION = os.getenv("WEATHER_LOCATION", "花蓮縣吉安鄉").strip() or "花蓮縣吉安鄉"
-WEATHER_LAT = float(os.getenv("WEATHER_LAT", "23.9690"))
-WEATHER_LON = float(os.getenv("WEATHER_LON", "121.5680"))
+WEATHER_LOCATION = (os.getenv("WEATHER_LOCATION") or "").strip() or "花蓮縣吉安鄉"
+WEATHER_LAT = _env_float("WEATHER_LAT", 23.9690)
+WEATHER_LON = _env_float("WEATHER_LON", 121.5680)
 
-PRINT_MODE = os.getenv("PRINT_MODE", "lp").strip().lower()
-PRINTER_NAME = os.getenv("PRINTER_NAME", "HomePrinter").strip() or "HomePrinter"
-PRINTER_URI = os.getenv("PRINTER_URI", "").strip()
-PRINT_WAIT_SECONDS = max(0, int(os.getenv("PRINT_WAIT_SECONDS", "120")))
+PRINT_MODE = ((os.getenv("PRINT_MODE") or "").strip() or "lp").lower()
+PRINTER_NAME = (os.getenv("PRINTER_NAME") or "").strip() or "HomePrinter"
+PRINTER_URI = (os.getenv("PRINTER_URI") or "").strip()
+PRINT_WAIT_SECONDS = max(0, _env_int("PRINT_WAIT_SECONDS", 120))
 
-NEWS_PER_FEED = max(1, int(os.getenv("NEWS_PER_FEED", "2")))
-NEWS_SUMMARY_MAX_LEN = max(40, int(os.getenv("NEWS_SUMMARY_MAX_LEN", "240")))
-SUB_NEWS_LIMIT = max(1, int(os.getenv("SUB_NEWS_LIMIT", "10")))
+NEWS_PER_FEED = max(1, _env_int("NEWS_PER_FEED", 2))
+NEWS_SUMMARY_MAX_LEN = max(40, _env_int("NEWS_SUMMARY_MAX_LEN", 240))
+SUB_NEWS_LIMIT = max(1, _env_int("SUB_NEWS_LIMIT", 10))
 
-SMTP_SERVER = os.getenv("SMTP_SERVER", "smtp.gmail.com").strip()
-SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
-SMTP_USER = os.getenv("SMTP_USER", "").strip()
-SMTP_PASS = os.getenv("SMTP_PASS", "").strip()
+SMTP_SERVER = (os.getenv("SMTP_SERVER") or "").strip() or "smtp.gmail.com"
+SMTP_PORT = _env_int("SMTP_PORT", 587)
+SMTP_USER = (os.getenv("SMTP_USER") or "").strip()
+SMTP_PASS = (os.getenv("SMTP_PASS") or "").strip()
 PRINTER_EMAIL = (os.getenv("PRINTER_EMAIL") or os.getenv("MAIL_TO") or "").strip()
 
-TEMPLATE_PATH = Path(os.getenv("TEMPLATE_PATH", str(BASE_DIR / "template.html")))
-OUTPUT_DIR = Path(os.getenv("OUTPUT_DIR", str(BASE_DIR / "output")))
+TEMPLATE_PATH = Path((os.getenv("TEMPLATE_PATH") or "").strip() or str(BASE_DIR / "template.html"))
+OUTPUT_DIR = Path((os.getenv("OUTPUT_DIR") or "").strip() or str(BASE_DIR / "output"))
 
 RSS_FEEDS = [
     ("國內焦點", "https://feeds.feedburner.com/rsscna/politics"),
