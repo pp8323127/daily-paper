@@ -164,7 +164,6 @@
       flex-shrink: 0;
     }
 
-    /* 右側側欄 */
     .sidebar {
       display: flex;
       flex-direction: column;
@@ -174,7 +173,6 @@
       overflow: hidden;
     }
 
-    /* 右側天氣卡片（每 3 小時一格，4 欄 x 2 排共 8 格） */
     .weather-box {
       border: 1.5px solid #1a1a1a;
       padding: 1.3mm 1.8mm;
@@ -227,7 +225,6 @@
       text-align: justify;
     }
 
-    /* 三日行事曆區 */
     .calendar-split-wrapper {
       flex: 1;
       display: flex;
@@ -342,10 +339,9 @@
       color: #555;
     }
 
-    /* 每日一句 */
     .quote-box {
       border: 1.5px solid #1a1a1a;
-      border-left: 3.5px solid;
+      border-left: 3.5px solid #1a1a1a;
       padding: 1.4mm 2mm;
       background: #f5f2e9;
       flex-shrink: 0;
@@ -394,6 +390,32 @@
   </style>
 </head>
 <body>
+  {% macro render_calendar_box(box_class, header_class, icon, label, items, empty_text) %}
+  <div class="cal-day-box {{ box_class }}">
+    <div class="box-header {{ header_class }}">
+      <span>{{ icon }} {{ label }}</span>
+      <span style="font-size: 6.8pt; font-weight: normal;">共 {{ items|length }} 項</span>
+    </div>
+    {% if items %}
+    <ul class="calendar-list">
+      {% for ev in items %}
+      <li class="calendar-item">
+        <div class="cal-time">{{ ev.time }}</div>
+        <div>
+          <div class="cal-event-title">
+            {% if ev.source %}<span class="cal-source-badge">{{ ev.source }}</span>{% endif %}{{ ev.title }}
+          </div>
+          {% if ev.location %}<div class="cal-event-loc">{{ ev.location }}</div>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p style="font-size: 7.8pt; color: #555;">{{ empty_text }}</p>
+    {% endif %}
+  </div>
+  {% endmacro %}
+
   <div class="a4-page">
     <header class="masthead">
       <div class="masthead-top">
@@ -418,7 +440,7 @@
           {% for item in sub_news %}
           <article class="news-card">
             <h3>{{ item.title }}</h3>
-            <p>{{ item.summary if item.summary else item.short_summary }}</p>
+            <p>{{ item.summary or item.short_summary }}</p>
             <div class="news-meta">{{ item.category }}</div>
           </article>
           {% endfor %}
@@ -426,16 +448,14 @@
       </section>
 
       <aside class="sidebar">
-        <!-- 24 小時天氣概況（4 欄 x 2 排共 8 個每 3 小時時段） -->
         <div class="weather-box">
           <div class="box-header">
-            <span>🌤️ {{ weather.location if (weather is defined and weather.location) else "花蓮縣吉安鄉" }}</span>
+            <span>{{ weather.icon or "🌤️" }} {{ weather.location or "花蓮縣吉安鄉" }}</span>
           </div>
-          {% if weather is defined %}
+          {% if weather and weather.slots %}
           <div class="weather-overview">
-            氣溫 {{ weather.temp_range if weather.temp_range else (weather.min_temp ~ '~' ~ weather.max_temp) }} ｜ 降雨 {{ weather.max_rain_prob }}% ｜ 濕度 {{ weather.humidity if weather.humidity is defined else weather.avg_humidity }}%
+            氣溫 {{ weather.temp_range }} ｜ 降雨 {{ weather.max_rain_prob }}% ｜ 濕度 {{ weather.humidity }}%
           </div>
-          {% if weather.slots %}
           <div class="weather-slots-grid">
             {% for slot in weather.slots %}
             <div class="weather-slot-card">
@@ -446,101 +466,21 @@
             </div>
             {% endfor %}
           </div>
-          {% endif %}
           {% if weather.tip %}
           <div class="weather-tip">🔔 氣象叮嚀：{{ weather.tip }}</div>
           {% endif %}
           {% else %}
-          <p style="font-size: 7.5pt; color: #555;">暫無天氣資料</p>
+          <p style="font-size: 7.5pt; color: #555;">{{ weather.note if (weather and weather.note) else "暫無天氣資料" }}</p>
           {% endif %}
         </div>
 
-        <!-- 三日行事曆 -->
         <div class="calendar-split-wrapper">
-          <div class="cal-day-box cal-today-box">
-            <div class="box-header today-header">
-              <span>📅 {{ today_label if today_label is defined else "今日行事曆" }}</span>
-              <span style="font-size: 6.8pt; font-weight: normal;">共 {{ (today_calendar if today_calendar is defined else calendar_list)|length }} 項</span>
-            </div>
-            {% set today_items = today_calendar if today_calendar is defined else calendar_list %}
-            {% if today_items %}
-            <ul class="calendar-list">
-              {% for ev in today_items %}
-              <li class="calendar-item">
-                <div class="cal-time">{{ ev.time }}</div>
-                <div>
-                  <div class="cal-event-title">
-                    {% if ev.source %}<span class="cal-source-badge">{{ ev.source }}</span>{% endif %}{{ ev.title }}
-                  </div>
-                  {% if ev.location %}
-                  <div class="cal-event-loc">{{ ev.location }}</div>
-                  {% endif %}
-                </div>
-              </li>
-              {% endfor %}
-            </ul>
-            {% else %}
-            <p style="font-size: 7.8pt; color: #555;">今日尚無排定行程。</p>
-            {% endif %}
-          </div>
-
-          <div class="cal-day-box cal-tomorrow-box">
-            <div class="box-header tomorrow-header">
-              <span>🗓️ {{ tomorrow_label if tomorrow_label is defined else "明日行事曆" }}</span>
-              <span style="font-size: 6.8pt; font-weight: normal;">共 {{ (tomorrow_calendar if tomorrow_calendar is defined else [])|length }} 項</span>
-            </div>
-            {% set tomorrow_items = tomorrow_calendar if tomorrow_calendar is defined else [] %}
-            {% if tomorrow_items %}
-            <ul class="calendar-list">
-              {% for ev in tomorrow_items %}
-              <li class="calendar-item">
-                <div class="cal-time">{{ ev.time }}</div>
-                <div>
-                  <div class="cal-event-title">
-                    {% if ev.source %}<span class="cal-source-badge">{{ ev.source }}</span>{% endif %}{{ ev.title }}
-                  </div>
-                  {% if ev.location %}
-                  <div class="cal-event-loc">{{ ev.location }}</div>
-                  {% endif %}
-                </div>
-              </li>
-              {% endfor %}
-            </ul>
-            {% else %}
-            <p style="font-size: 7.8pt; color: #555;">明日尚無排定行程。</p>
-            {% endif %}
-          </div>
-
-          <div class="cal-day-box cal-day3-box">
-            <div class="box-header day3-header">
-              <span>📆 {{ day3_label if day3_label is defined else "後日行事曆" }}</span>
-              <span style="font-size: 6.8pt; font-weight: normal;">共 {{ (day3_calendar if day3_calendar is defined else [])|length }} 項</span>
-            </div>
-            {% set day3_items = day3_calendar if day3_calendar is defined else [] %}
-            {% if day3_items %}
-            <ul class="calendar-list">
-              {% for ev in day3_items %}
-              <li class="calendar-item">
-                <div class="cal-time">{{ ev.time }}</div>
-                <div>
-                  <div class="cal-event-title">
-                    {% if ev.source %}<span class="cal-source-badge">{{ ev.source }}</span>{% endif %}{{ ev.title }}
-                  </div>
-                  {% if ev.location %}
-                  <div class="cal-event-loc">{{ ev.location }}</div>
-                  {% endif %}
-                </div>
-              </li>
-              {% endfor %}
-            </ul>
-            {% else %}
-            <p style="font-size: 7.8pt; color: #555;">後日尚無排定行程。</p>
-            {% endif %}
-          </div>
+          {{ render_calendar_box("cal-today-box", "today-header", "📅", today_label or "今日行事曆", today_calendar or [], "今日尚無排定行程。") }}
+          {{ render_calendar_box("cal-tomorrow-box", "tomorrow-header", "🗓️", tomorrow_label or "明日行事曆", tomorrow_calendar or [], "明日尚無排定行程。") }}
+          {{ render_calendar_box("cal-day3-box", "day3-header", "📆", day3_label or "後日行事曆", day3_calendar or [], "後日尚無排定行程。") }}
         </div>
 
-        <!-- 每日一句 -->
-        {% if daily_quote is defined and daily_quote %}
+        {% if daily_quote and daily_quote.text %}
         <div class="quote-box">
           <div class="box-header">
             <span>💬 每日一句</span>
@@ -552,7 +492,6 @@
         </div>
         {% endif %}
 
-        <!-- 晨間提醒 -->
         <div class="box">
           <div class="box-header">
             <span>📌 晨間提醒</span>
