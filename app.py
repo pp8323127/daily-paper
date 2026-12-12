@@ -944,8 +944,9 @@ def print_via_email(pdf_path: str) -> None:
     if not (SMTP_USER and SMTP_PASS and PRINTER_EMAIL):
         raise ValueError("使用 email 列印模式時，必須設定 SMTP_USER、SMTP_PASS 與 PRINTER_EMAIL（或 MAIL_TO）。")
 
+    today_str = datetime.datetime.now(_get_timezone(TIMEZONE_NAME)).date().isoformat()
     msg = EmailMessage()
-    msg["Subject"] = f"Daily Newspaper {datetime.date.today().isoformat()}"
+    msg["Subject"] = f"Daily Newspaper {today_str}"
     msg["From"] = SMTP_USER
     msg["To"] = PRINTER_EMAIL
     msg.set_content("Automated daily A4 newspaper PDF.")
