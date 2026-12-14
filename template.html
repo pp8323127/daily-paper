@@ -454,7 +454,7 @@
           </div>
           {% if weather and weather.slots %}
           <div class="weather-overview">
-            氣溫 {{ weather.temp_range }} ｜ 降雨 {{ weather.max_rain_prob }}% ｜ 濕度 {{ weather.humidity }}%
+            氣溫 {{ weather.temp_range }} ｜ 降雨 {{ weather.max_rain_prob }}{{ "%" if weather.max_rain_prob is number else "" }} ｜ 濕度 {{ weather.humidity }}{{ "%" if weather.humidity is number else "" }}
           </div>
           <div class="weather-slots-grid">
             {% for slot in weather.slots %}
