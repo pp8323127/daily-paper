@@ -1,16 +1,18 @@
 # 📰 每日個人訂製晨報自動排版與列印系統 (Daily Personal Morning Newspaper)
 
-這是一套基於 **Python + Jinja2 + Playwright (Chromium) + Docker** 打造的個人化 A4 報紙版面晨報生成系統。每日清晨自動彙整 RSS 新聞、Open-Meteo 逐 3 小時天氣預報、多組 iCal 行事曆（今日／明日／後日行程）與每日語錄，排版為高質感雙欄報紙風格 PDF，並支援透過 CUPS 網路印表機自動列印或寄送 Email。
+這是一套基於 **Python + Jinja2 + Playwright (Chromium) + Docker** 的個人化晨報生成系統。它將 RSS 新聞、Open-Meteo 天氣預報、今日到後天的 iCal 行程與每日語錄排成 A4 雙欄 PDF，可存檔、透過 CUPS 送印，或以 Email 附件寄送。
+
+每次啟動容器會產出一期晨報。若要每天清晨自動執行，請用 Synology 任務排程表或主機的排程工具定時執行 `docker run`。
 
 ---
 
 ## ✨ 功能特色
 
-- **A4 單頁報紙版面**：使用 HTML/CSS 精準控制 A4 單頁比例與繁體中文／彩色 Emoji 字型渲染，不跨頁、不跑版。
+- **A4 單頁報紙版面**支援繁體中文與彩色 Emoji。新聞或行程超出版面容量時，部分內容可能裁切。
 - **多分類新聞自動彙整**：支援國內、科技、財經、生活、國際、娛樂等 6 大分類 RSS 抓取與摘要整理。
 - **逐 3 小時天氣預報**：串接 Open-Meteo 氣象資料，呈現未來 24 小時（每 3 小時一格，共 8 時段）之天氣狀況、氣溫與降雨機率。
 - **三日行事曆同步**：支援多組 `.ics`（iCal / Google Calendar / Apple Calendar）連結，自動展開週期性活動並區分「今日、明日、後日」行程。
-- **彈性輸出與智慧列印偵測**：支援僅產出 PDF 存檔、透過 CUPS + IPP 自動送印至區域網路印表機（具備佇列與硬體 `idle` 雙重完成確認，印完即刻關閉容器），或以 Email 附件寄出。
+- **三種輸出模式**可保留本機檔案、透過 CUPS 與 IPP 送印，或寄送 PDF 附件。列印模式會查詢 CUPS 工作結果及印表機回報的狀態。
 
 ---
 
@@ -23,7 +25,8 @@ daily-paper/
 ├── requirements.txt     # Python 相依套件清單
 ├── Dockerfile           # Docker 映像檔建置檔（含 Python、Playwright、中文字型與 Emoji 字型）
 ├── .dockerignore        # Docker 建置忽略清單（排除 .git、output 與暫存檔）
-├── output/              # 產出的 PDF 檔案存放目錄（掛載至遠端主機）
+├── output/              # 主機上的輸出目錄，存放 PDF、HTML 與語錄歷史
+├── LICENSE              # MIT 授權條款
 └── README.md            # 專案說明與安裝指引
 ```
 
@@ -49,38 +52,46 @@ mkdir -p output
 
 ### 2. 建置 Docker 映像檔
 
-`Dockerfile` 已內建繁體中文字型（`fonts-noto-cjk`）、彩色 Emoji 字型（`fonts-noto-color-emoji`）、`fontconfig`、`cups`（含 `ipptool`）與 Playwright Chromium 執行環境。
+`Dockerfile` 會安裝繁體中文字型（`fonts-noto-cjk`）、彩色 Emoji 字型（`fonts-noto-color-emoji`）、`fontconfig`、CUPS 列印工具與 Playwright Chromium，並將主程式和版面樣板一併放進映像檔。
 
-請在專案根目錄執行以下指令建置映像檔（建議首次建置或更新字型設定時加上 `--no-cache`）：
+請在專案根目錄建置映像檔。
 
 ```bash
-docker build --no-cache -t daily-paper:latest .
+docker build -t daily-paper:latest .
 ```
 
-> **Synology NAS 使用者注意**：若透過 SSH 連線至 NAS 執行，請在指令前加上 `sudo`（例如 `sudo docker build --no-cache -t daily-paper:latest .`）。
+需要強制重建所有映像層時，可執行 `docker build --no-cache -t daily-paper:latest .`。透過 SSH 在 Synology NAS 上操作時，若帳號需要提權才能執行 Docker，請在指令前加上 `sudo`。
 
 ---
 
 ## ⚙️ 環境變數與參數設定
 
-執行容器時可透過 `-e` 傳入以下環境變數進行客製化設定：
+執行容器時，可用 `-e` 個別設定環境變數，也可以用 `--env-file` 讀取設定檔。
 
 | 參數名稱 | 必填 | 預設值 | 說明 |
 | :--- | :---: | :--- | :--- |
-| `TZ` | 是 | `Asia/Taipei` | 容器時區設定，影響新聞日期、天氣時段與三日行事曆計算 |
-| `PRINT_MODE` | 否 | `lp` | 輸出模式：`lp`（透過 CUPS 送印）、`email`（寄送電子郵件）、`none`（僅存檔 PDF） |
-| `PRINTER_URI` | 選填 | - | 網路印表機 IPP 位址（當 `PRINT_MODE=lp` 時使用，例：`ipp://192.168.1.100/ipp/print`） |
+| `TZ` | 選填 | `Asia/Taipei` | 影響晨報日期、天氣時段與三日行事曆計算 |
+| `PRINT_MODE` | 選填 | `lp` | `lp` 透過 CUPS 送印，`email` 寄送 PDF 附件，`none` 只保留本機產出的檔案 |
+| `PRINTER_URI` | `lp` 模式新建佇列時必填 | — | 網路印表機的 IPP 位址，例如 `ipp://192.168.1.100/ipp/print`。已有 CUPS 佇列時可省略，省略時程式會跳過 IPP 狀態查詢 |
 | `PRINTER_NAME` | 選填 | `HomePrinter` | CUPS 註冊之印表機名稱 |
-| `PRINT_WAIT_SECONDS` | 選填 | `120` | 列印最大安全逾時上限（秒）。系統會動態偵測印表機狀態，印完即立刻退出容器；僅在卡紙、缺紙等異常時達此上限才會強制結束 |
-| `ICAL_URLS` | 選填 | - | 行事曆 `.ics` 訂閱網址，多組網址請以半形逗號 `,` 分隔（格式：`標籤\|網址`） |
+| `PRINT_WAIT_SECONDS` | 選填 | `120` | 用來計算 IPP 狀態查詢的等待秒數。進入 IPP 階段時會扣除已等待的時間，至少保留 10 秒。設為 `0` 時使用預設值。CUPS 佇列輪詢可超過此數值 |
+| `ICAL_URLS` | 選填 | — | 行事曆 `.ics` 訂閱網址，可加上標籤。多組網址請以半形逗號 `,` 分隔，格式見下方範例 |
 | `WEATHER_LAT` | 選填 | `23.9690` | 天氣預報緯度（預設為花蓮縣吉安鄉） |
 | `WEATHER_LON` | 選填 | `121.5680` | 天氣預報經度（預設為花蓮縣吉安鄉） |
 | `WEATHER_LOCATION` | 選填 | `花蓮縣吉安鄉` | 報紙右上角天氣區塊顯示之地名 |
 | `SMTP_SERVER` | 選填 | `smtp.gmail.com` | SMTP 伺服器位址（當 `PRINT_MODE=email` 時使用） |
-| `SMTP_PORT` | 選填 | `587` | SMTP 連線埠號（支援 `587` STARTTLS 與 `465` SSL） |
-| `SMTP_USER` | 選填 | - | 發信人 Email 帳號 |
-| `SMTP_PASS` | 選填 | - | 發信人 Email 應用程式密碼 |
-| `PRINTER_EMAIL` / `MAIL_TO` | 選填 | - | 收件人 Email 位址（設定任一即可） |
+| `SMTP_PORT` | 選填 | `587` | `465` 使用 SSL 連線，其餘連接埠使用 STARTTLS |
+| `SMTP_USER` | `email` 模式必填 | — | SMTP 登入帳號，同時作為寄件地址 |
+| `SMTP_PASS` | `email` 模式必填 | — | SMTP 密碼或郵件服務提供的應用程式密碼 |
+| `PRINTER_EMAIL` / `MAIL_TO` | `email` 模式擇一必填 | — | 收件人 Email 位址。兩者都有設定時優先取 `PRINTER_EMAIL` |
+| `NEWS_PER_FEED` | 選填 | `2` | 每個 RSS 來源最多收錄的新聞篇數 |
+| `NEWS_SUMMARY_MAX_LEN` | 選填 | `240` | 新聞摘要截斷前保留的字元數上限 |
+| `SUB_NEWS_LIMIT` | 選填 | `10` | 頭條以外最多排入的新聞篇數 |
+| `HTTP_TIMEOUT` | 選填 | `15` | 抓取 RSS、天氣與行事曆的 HTTP 請求逾時（秒），最低 `3` |
+| `HTTP_RETRIES` | 選填 | `2` | 可重試的 HTTP 請求最多重試次數。設為 `0` 可關閉重試 |
+| `LOG_LEVEL` | 選填 | `INFO` | 日誌層級。排查問題時可設為 `DEBUG` |
+| `OUTPUT_DIR` | 選填 | `/app/output` | 容器內存放 PDF、HTML 與語錄歷史的路徑。自訂時請同步調整掛載位置 |
+| `TEMPLATE_PATH` | 選填 | `/app/template.html` | 容器內的 HTML 樣板路徑 |
 
 ---
 
@@ -108,46 +119,80 @@ docker build --no-cache -t daily-paper:latest .
 
 ## ▶️ 執行方式
 
-### 模式 A：測試模式（僅產出 PDF 至本機資料夾）
+### 模式 A：儲存檔案（`none`）
 
-適合初次部署或調整版面時測試，不會觸發實體列印：
-
-```bash
-docker run --rm \
-  -e TZ="Asia/Taipei" \
-  -e PRINT_MODE="none" \
-  -v $(pwd)/app.py:/app/app.py \
-  -v $(pwd)/template.html:/app/template.html \
-  -v $(pwd)/output:/app/output \
-  daily-paper:latest
-```
-
-執行完成後，即可在 `./output/today_news.pdf` 檢視產出結果。
-
-### 模式 B：自動列印模式（透過 CUPS 網路列印）
-
-若要讓容器產出 PDF 後直接送往區域網路印表機列印（無需額外指定 `PRINT_WAIT_SECONDS`）：
+初次部署時可先用此模式預覽。以下指令使用映像檔內的程式和樣板，將檔案存到專案根目錄下的 `output/`。
 
 ```bash
 docker run --rm \
-  -e TZ="Asia/Taipei" \
-  -e PRINT_MODE="lp" \
-  -e PRINTER_URI="ipp://你的印表機IP/ipp/print" \
-  -e PRINTER_NAME="HomePrinter" \
-  -e ICAL_URLS="工作|你的ICS連結1,生活|你的ICS連結2" \
-  -v $(pwd)/output:/app/output \
+  -e PRINT_MODE=none \
+  -v "$PWD/output:/app/output" \
   daily-paper:latest
 ```
 
-**自動列印完成偵測機制**：
-1. **CUPS 佇列確認**：送印後每 2 秒查詢 `lpstat` 工作狀態，確認資料已完整推送給印表機且無錯誤回報。
-2. **印表機硬體確認**：接著透過 `ipptool` 輪詢印表機屬性，確認印表機緩衝區已完全出紙並從 `processing` 回到 `idle`（待機）狀態後，程式才退出並由 `docker run --rm` 清理容器（若達 `PRINT_WAIT_SECONDS` 上限亦會安全結束）。
+輸出目錄內有三個檔案。
+
+- `today_news.pdf` 是供預覽、列印與寄送的 A4 晨報。
+- `today_news.html` 是產生 PDF 時使用的 HTML。
+- `quote_history.json` 記錄已使用的語錄，供下次執行參考。
+
+三種模式都使用同一套輸出檔名。每次成功產出都會覆蓋原目錄中的 PDF 和 HTML。若要保留歷史晨報，請先另存一份。
+
+若要直接測試本機修改過的程式或樣板，可掛載這兩個檔案。
+
+```bash
+docker run --rm \
+  -e PRINT_MODE=none \
+  -v "$PWD/app.py:/app/app.py:ro" \
+  -v "$PWD/template.html:/app/template.html:ro" \
+  -v "$PWD/output:/app/output" \
+  daily-paper:latest
+```
+
+### 模式 B：透過 CUPS 網路列印（`lp`）
+
+把 `PRINTER_URI` 換成你的印表機 IPP 位址。全新容器會用這個位址建立 CUPS 佇列，並在產出 PDF 後送印。要同步行事曆時，可另外傳入 `ICAL_URLS`。
+
+```bash
+docker run --rm \
+  -e PRINT_MODE=lp \
+  -e PRINTER_URI=ipp://192.168.1.100/ipp/print \
+  -v "$PWD/output:/app/output" \
+  daily-paper:latest
+```
+
+#### 列印狀態與等待時間
+
+1. 程式先用 `lpstat` 輪詢 CUPS 工作，直到 CUPS 回報已交給印表機佇列或工作已完成。完成時若有警告會記錄在日誌中，若回報錯誤則會結束程式。此階段沒有總逾時。
+2. 接著用 `ipptool` 查詢印表機。當設備回報 `idle`，而且它回報的佇列工作數為 `0`（或它沒有提供工作數）時，程式結束這一階段。程式以設備回報的狀態判定，實際出紙情況請查看印表機。
+
+`PRINT_WAIT_SECONDS` 用來計算第二階段的等待時間，容器總執行時間可能超過這個值。第二階段逾時會記錄警告後結束等待。若容器找不到 `ipptool`，程式會改為固定等候 15 秒。
+
+### 模式 C：寄送 PDF 附件（`email`）
+
+在專案根目錄建立 `.env`，填入 SMTP 設定和收件地址。下例使用 Gmail，請替換帳號、應用程式密碼和收件人。`.env` 已列入 Git 忽略清單。
+
+```dotenv
+PRINT_MODE=email
+SMTP_SERVER=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=sender@example.com
+SMTP_PASS=你的應用程式密碼
+MAIL_TO=recipient@example.com
+```
+
+```bash
+docker run --rm \
+  --env-file .env \
+  -v "$PWD/output:/app/output" \
+  daily-paper:latest
+```
 
 ---
 
 ## 🕒 Synology NAS 每日自動排程設定
 
-若部署於 Synology NAS，可透過 **任務排程表** 實現每日清晨自動列印晨報：
+先在 NAS 上建置 `daily-paper:latest`，再透過 **任務排程表** 讓容器每日執行一次。
 
 1. 登入 Synology DSM，前往 **控制台** ＞ **任務排程表**。
 2. 點選 **新增** ＞ **排程任務** ＞ **使用者定義的腳本**。
@@ -156,18 +201,15 @@ docker run --rm \
    - 使用者帳號：`root`
 4. **排程**：
    - 設定為 **每日執行**，時間設為起床前（例如 `06:30`）。
-5. **任務設定** ＞ **執行命令**，貼上以下腳本（請依實際路徑修改）：
+5. 在 **任務設定** ＞ **執行命令** 貼上下列腳本。請依 NAS 上的專案位置與印表機位址調整。
 
 ```bash
+mkdir -p /volume1/docker/daily-paper/output
+
 docker run --rm \
-  -e TZ="Asia/Taipei" \
-  -e PRINT_MODE="lp" \
-  -e PRINTER_URI="ipp://你的印表機IP/ipp/print" \
-  -e PRINTER_NAME="HomePrinter" \
-  -e ICAL_URLS="工作|你的ICS連結1,生活|你的ICS連結2" \
-  -v /volume1/docker/daily-morning-paper/app.py:/app/app.py \
-  -v /volume1/docker/daily-morning-paper/template.html:/app/template.html \
-  -v /volume1/docker/daily-morning-paper/output:/app/output \
+  -e PRINT_MODE=lp \
+  -e PRINTER_URI=ipp://192.168.1.100/ipp/print \
+  -v /volume1/docker/daily-paper/output:/app/output \
   daily-paper:latest
 ```
 
@@ -182,13 +224,14 @@ docker run --rm \
 ### 2. 行事曆或天氣時段與台灣時間差 8 小時？
 - 請確認執行 `docker run` 時有正確帶入 `-e TZ="Asia/Taipei"` 環境變數。
 
-### 3. 無法連線至網路印表機列印，或容器等滿 120 秒才退出？
-- 確認 NAS 與印表機位於同一個區域網路（建議於路由器 DHCP 為印表機綁定固定 IP）。
-- 確認印表機後台已開啟 **IPP (Internet Printing Protocol)** 服務。
-- 若容器日誌提示印表機處於 `stopped` 狀態，請檢查印表機是否缺紙、卡紙或墨水蓋未關閉；排除後即可恢復自動偵測 `idle` 退出。
+### 3. 無法送印，或容器等候許久？
+
+- 確認主機可連到印表機、`PRINTER_URI` 正確，且印表機已開啟 IPP 服務。
+- 若日誌顯示「尚在等待 CUPS 回報工作結束」，代表程式還在查詢 CUPS 工作結果。這個階段可能等超過 `PRINT_WAIT_SECONDS`。
+- 若日誌顯示印表機處於 `stopped`，請檢查是否缺紙、卡紙或蓋子未關閉。若日誌顯示等待 `idle` 逾時，請到印表機確認出紙狀況。
 
 ---
 
 ## 📄 License
 
-MIT License
+本專案採用 [MIT 授權](LICENSE)。
