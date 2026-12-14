@@ -476,16 +476,23 @@ def generate_weather_tip(points: list[HourlyPoint]) -> str:
 
     # 2. 降雨與雨具建議
     rain_vals = [p.rain_prob for p in points if p.rain_prob is not None]
-    rainy_hours = [p.time_str[-5:] for p in points if (p.rain_prob or 0) >= 35]
-    max_rain = max(rain_vals) if rain_vals else 0
+    rainy_hours = [
+        p.time_str[-5:] for p in points
+        if p.rain_prob is not None and p.rain_prob >= 35
+    ]
+    max_rain = max(rain_vals, default=None)
     total_precip = round(sum(p.precip or 0.0 for p in points), 1)
 
-    if rainy_hours:
+    if max_rain is None:
+        paragraphs.append("降雨機率暫無資料。")
+    elif rainy_hours:
         time_span = f"{rainy_hours[0]} 前後" if rainy_hours[0] == rainy_hours[-1] else f"{rainy_hours[0]} 至 {rainy_hours[-1]}"
         detail = f"（最高 {max_rain}%，累積約 {total_precip} mm）" if total_precip > 0 else f"（最高 {max_rain}%）"
-        paragraphs.append(f"降雨機率集中於 {time_span}{detail}，出門請隨身攜帶折疊傘或防雨外套。")
+        paragraphs.append(f"預報顯示 {time_span} 降雨機率偏高{detail}，出門請隨身攜帶折疊傘或防雨外套。")
     elif max_rain >= 20:
         paragraphs.append(f"局部時段雲量增多、偶有零星飄雨機會（機率 {max_rain}%），遠行可備把輕便雨傘。")
+    elif len(rain_vals) < 24:
+        paragraphs.append("降雨機率資料不完整，請留意後續預報。")
     else:
         paragraphs.append("未來 24 小時整體降雨機率低、天氣乾爽，相當適合安排戶外活動或採買行程。")
 
