@@ -966,6 +966,11 @@ def print_via_email(pdf_path: str) -> None:
 
 
 def main() -> None:
+    if PRINT_MODE not in {"lp", "email", "none"}:
+        raise ValueError(
+            f"無效的 PRINT_MODE：{PRINT_MODE!r}。請設定為 lp、email 或 none。"
+        )
+
     with ThreadPoolExecutor(max_workers=3) as executor:
         news_fut = executor.submit(fetch_news, RSS_FEEDS)
         cal_fut = executor.submit(fetch_multi_calendar, ICAL_SOURCES)
