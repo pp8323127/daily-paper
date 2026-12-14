@@ -10,7 +10,7 @@
 - **多分類新聞自動彙整**：支援國內、科技、財經、生活、國際、娛樂等 6 大分類 RSS 抓取與摘要整理。
 - **逐 3 小時天氣預報**：串接 Open-Meteo 氣象資料，呈現未來 24 小時（每 3 小時一格，共 8 時段）之天氣狀況、氣溫與降雨機率。
 - **三日行事曆同步**：支援多組 `.ics`（iCal / Google Calendar / Apple Calendar）連結，自動展開週期性活動並區分「今日、明日、後日」行程。
-- **彈性輸出與列印模式**：支援僅產出 PDF 存檔、透過 CUPS 自動送印至區域網路印表機，或以 Email 附件寄出。
+- **彈性輸出與智慧列印偵測**：支援僅產出 PDF 存檔、透過 CUPS + IPP 自動送印至區域網路印表機（具備佇列與硬體 `idle` 雙重完成確認，印完即刻關閉容器），或以 Email 附件寄出。
 
 ---
 
@@ -49,7 +49,7 @@ mkdir -p output
 
 ### 2. 建置 Docker 映像檔
 
-`Dockerfile` 已內建繁體中文字型（`fonts-noto-cjk`）、彩色 Emoji 字型（`fonts-noto-color-emoji`）、`fontconfig` 與 Playwright Chromium 執行環境。
+`Dockerfile` 已內建繁體中文字型（`fonts-noto-cjk`）、彩色 Emoji 字型（`fonts-noto-color-emoji`）、`fontconfig`、`cups`（含 `ipptool`）與 Playwright Chromium 執行環境。
 
 請在專案根目錄執行以下指令建置映像檔（建議首次建置或更新字型設定時加上 `--no-cache`）：
 
@@ -71,7 +71,7 @@ docker build --no-cache -t daily-paper:latest .
 | `PRINT_MODE` | 否 | `lp` | 輸出模式：`lp`（透過 CUPS 送印）、`email`（寄送電子郵件）、`none`（僅存檔 PDF） |
 | `PRINTER_URI` | 選填 | - | 網路印表機 IPP 位址（當 `PRINT_MODE=lp` 時使用，例：`ipp://192.168.1.100/ipp/print`） |
 | `PRINTER_NAME` | 選填 | `HomePrinter` | CUPS 註冊之印表機名稱 |
-| `PRINT_WAIT_SECONDS` | 選填 | `0` | 送入 CUPS 後的最低等待秒數。若工作仍在處理，容器會繼續等待 |
+| `PRINT_WAIT_SECONDS` | 選填 | `120` | 列印最大安全逾時上限（秒）。系統會動態偵測印表機狀態，印完即立刻退出容器；僅在卡紙、缺紙等異常時達此上限才會強制結束 |
 | `ICAL_URLS` | 選填 | - | 行事曆 `.ics` 訂閱網址，多組網址請以半形逗號 `,` 分隔（格式：`標籤\|網址`） |
 | `WEATHER_LAT` | 選填 | `23.9690` | 天氣預報緯度（預設為花蓮縣吉安鄉） |
 | `WEATHER_LON` | 選填 | `121.5680` | 天氣預報經度（預設為花蓮縣吉安鄉） |
@@ -126,7 +126,7 @@ docker run --rm \
 
 ### 模式 B：自動列印模式（透過 CUPS 網路列印）
 
-若要讓容器產出 PDF 後直接送往區域網路印表機列印：
+若要讓容器產出 PDF 後直接送往區域網路印表機列印（無需額外指定 `PRINT_WAIT_SECONDS`）：
 
 ```bash
 docker run --rm \
@@ -139,9 +139,9 @@ docker run --rm \
   daily-paper:latest
 ```
 
-容器每兩秒查詢這次送出的 CUPS 工作。收到工作結束的回報後，程式才會退出，由 `docker run --rm` 清理容器。工作遭取消或回報錯誤時，程式會以失敗結束。印表機離線或 CUPS 暫時無法提供狀態時，容器會繼續等待。部分印表機只回報工作已收到，實際出紙可能稍晚。
-
-舊排程若明確設了 `PRINT_WAIT_SECONDS=120`，可移除該設定以啟用預設行為。若沿用下方 Synology 範例掛載 `app.py`，更新 NAS 上的檔案即可。若程式包在映像檔內，請重新建置映像檔。
+**自動列印完成偵測機制**：
+1. **CUPS 佇列確認**：送印後每 2 秒查詢 `lpstat` 工作狀態，確認資料已完整推送給印表機且無錯誤回報。
+2. **印表機硬體確認**：接著透過 `ipptool` 輪詢印表機屬性，確認印表機緩衝區已完全出紙並從 `processing` 回到 `idle`（待機）狀態後，程式才退出並由 `docker run --rm` 清理容器（若達 `PRINT_WAIT_SECONDS` 上限亦會安全結束）。
 
 ---
 
@@ -182,9 +182,10 @@ docker run --rm \
 ### 2. 行事曆或天氣時段與台灣時間差 8 小時？
 - 請確認執行 `docker run` 時有正確帶入 `-e TZ="Asia/Taipei"` 環境變數。
 
-### 3. 無法連線至網路印表機列印？
-- 確認 NAS 與印表機位於同一個區域網路（建議為印表機設定固定 IP）。
+### 3. 無法連線至網路印表機列印，或容器等滿 120 秒才退出？
+- 確認 NAS 與印表機位於同一個區域網路（建議於路由器 DHCP 為印表機綁定固定 IP）。
 - 確認印表機後台已開啟 **IPP (Internet Printing Protocol)** 服務。
+- 若容器日誌提示印表機處於 `stopped` 狀態，請檢查印表機是否缺紙、卡紙或墨水蓋未關閉；排除後即可恢復自動偵測 `idle` 退出。
 
 ---
 
