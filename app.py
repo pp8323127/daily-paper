@@ -912,6 +912,102 @@ def render_pdf(
     return str(pdf_path)
 
 
+def _wait_for_print_job(job_id: str, cups_env: dict[str, str]) -> None:
+    """階段一：輪詢 CUPS 佇列，確認列印工作已完整推送給印表機"""
+    job_record = re.compile(
+        rf"^{re.escape(job_id)}[ \t][^\n]*(?:\n\t[^\n]*)*", re.MULTILINE
+    )
+    next_log_at = time.monotonic()
+    while True:
+        try:
+            status = subprocess.run(
+                ["lpstat", "-W", "completed", "-l", "-o"],
+                check=True,
+                capture_output=True,
+                text=True,
+                env=cups_env,
+                timeout=10,
+            )
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            wait_message = f"CUPS 狀態查詢失敗（{exc}），繼續等候"
+        else:
+            record = job_record.search(status.stdout)
+            if record:
+                alerts = re.search(r"^\tAlerts:[ \t]*(.*)$", record[0], re.MULTILINE)
+                reasons = alerts[1].split() if alerts else []
+                if "job-completed-with-errors" in reasons:
+                    raise RuntimeError(f"CUPS 列印工作 {job_id} 回報錯誤（{', '.join(reasons)}）")
+                if "queued-in-device" in reasons:
+                    logger.info("CUPS 已將工作 %s 交給印表機佇列", job_id)
+                elif "job-completed-with-warnings" in reasons:
+                    logger.warning("CUPS 工作 %s 已完成，但有警告", job_id)
+                elif "job-completed-successfully" not in reasons:
+                    details = ", ".join(reasons) or "CUPS 未提供完成原因"
+                    raise RuntimeError(f"CUPS 列印工作 {job_id} 未成功完成（{details}）")
+                return
+            wait_message = "尚在等待 CUPS 回報工作結束"
+
+        now = time.monotonic()
+        if now >= next_log_at:
+            logger.info("列印工作 %s：%s", job_id, wait_message)
+            next_log_at = now + 30
+        time.sleep(2)
+
+
+def _wait_until_printer_idle(
+    printer_uri: str,
+    cups_env: dict[str, str],
+    max_wait: int = 120,
+) -> None:
+    """階段二：透過 ipptool 輪詢印表機硬體狀態，直到印表機真正印完回到 idle"""
+    if not printer_uri:
+        return
+
+    safe_max_wait = max(10, max_wait)
+    deadline = time.monotonic() + safe_max_wait
+    next_log_at = time.monotonic() + 10
+
+    logger.info("開始確認印表機硬體列印狀態（最長等待 %d 秒）...", safe_max_wait)
+
+    while time.monotonic() < deadline:
+        try:
+            ipp = subprocess.run(
+                ["ipptool", "-t", printer_uri, "get-printer-attributes.test"],
+                capture_output=True,
+                text=True,
+                env=cups_env,
+                timeout=10,
+                check=False,
+            )
+            output = ipp.stdout or ""
+            # 確認印表機狀態為 idle（3），且若裝置有回報 queued-job-count 則需為 0
+            is_idle = "printer-state (enum) = idle" in output
+            job_count_match = re.search(r"queued-job-count \(integer\) = (\d+)", output)
+            no_queued_jobs = (job_count_match is None) or (int(job_count_match.group(1)) == 0)
+
+            if is_idle and no_queued_jobs:
+                time.sleep(2)
+                logger.info("印表機已完成實體列印並回到待機（idle）狀態。")
+                return
+
+            if "printer-state (enum) = stopped" in output:
+                logger.warning("偵測到印表機處於 stopped 狀態（可能缺紙、卡紙或蓋子開啟）。")
+        except subprocess.TimeoutExpired:
+            logger.debug("ipptool 查詢印表機屬性逾時，稍後重試")
+        except FileNotFoundError:
+            logger.warning("系統找不到 ipptool 指令，改以固定緩衝 15 秒代替")
+            time.sleep(15)
+            return
+
+        now = time.monotonic()
+        if now >= next_log_at:
+            logger.info("印表機仍在處理或出紙中，繼續等待回到 idle...")
+            next_log_at = now + 10
+        time.sleep(2)
+
+    logger.warning("等待印表機回到 idle 已達最大上限 %d 秒，結束等待。", safe_max_wait)
+
+
 def print_via_lp(pdf_path: str) -> None:
     subprocess.run(["service", "cups", "start"], check=False)
 
@@ -922,7 +1018,9 @@ def print_via_lp(pdf_path: str) -> None:
         )
 
     subprocess.run(["cupsenable", PRINTER_NAME], check=False)
-    subprocess.run(
+    # The CUPS command output below is parsed by its English field labels.
+    cups_env = dict(os.environ, LC_ALL="C", LC_MESSAGES="C")
+    submission = subprocess.run(
         [
             "lp", "-d", PRINTER_NAME,
             "-o", "media=A4",
@@ -931,14 +1029,24 @@ def print_via_lp(pdf_path: str) -> None:
             pdf_path,
         ],
         check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+        env=cups_env,
     )
+    started_at = time.monotonic()
+    job = re.search(r"^request id is (\S+-[0-9]+)\s", submission.stdout, re.MULTILINE)
+    if job is None:
+        raise RuntimeError(f"無法從 lp 回應取得 CUPS 工作編號：{submission.stdout.strip()}")
+    job_id = job[1]
+    logger.info("已將列印工作 %s 送入 CUPS", job_id)
 
-    if PRINT_WAIT_SECONDS > 0:
-        time.sleep(PRINT_WAIT_SECONDS)
+    # 1. 等待 CUPS 佇列完成資料傳輸
+    _wait_for_print_job(job_id, cups_env)
 
-    status = subprocess.run(["lpstat", "-t"], capture_output=True, text=True, check=False)
-    if status.stdout:
-        logger.info("CUPS 印表機狀態：\n%s", status.stdout.strip())
+    # 2. 等待印表機實體列印完成並回到 idle 狀態
+    max_total_wait = PRINT_WAIT_SECONDS if PRINT_WAIT_SECONDS > 0 else 120
+    remaining_budget = max(10, int(max_total_wait - (time.monotonic() - started_at)))
+    _wait_until_printer_idle(PRINTER_URI, cups_env, max_wait=remaining_budget)
 
 
 def print_via_email(pdf_path: str) -> None:

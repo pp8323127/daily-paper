@@ -71,6 +71,7 @@ docker build --no-cache -t daily-paper:latest .
 | `PRINT_MODE` | 否 | `lp` | 輸出模式：`lp`（透過 CUPS 送印）、`email`（寄送電子郵件）、`none`（僅存檔 PDF） |
 | `PRINTER_URI` | 選填 | - | 網路印表機 IPP 位址（當 `PRINT_MODE=lp` 時使用，例：`ipp://192.168.1.100/ipp/print`） |
 | `PRINTER_NAME` | 選填 | `HomePrinter` | CUPS 註冊之印表機名稱 |
+| `PRINT_WAIT_SECONDS` | 選填 | `0` | 送入 CUPS 後的最低等待秒數。若工作仍在處理，容器會繼續等待 |
 | `ICAL_URLS` | 選填 | - | 行事曆 `.ics` 訂閱網址，多組網址請以半形逗號 `,` 分隔（格式：`標籤\|網址`） |
 | `WEATHER_LAT` | 選填 | `23.9690` | 天氣預報緯度（預設為花蓮縣吉安鄉） |
 | `WEATHER_LON` | 選填 | `121.5680` | 天氣預報經度（預設為花蓮縣吉安鄉） |
@@ -137,6 +138,10 @@ docker run --rm \
   -v $(pwd)/output:/app/output \
   daily-paper:latest
 ```
+
+容器每兩秒查詢這次送出的 CUPS 工作。收到工作結束的回報後，程式才會退出，由 `docker run --rm` 清理容器。工作遭取消或回報錯誤時，程式會以失敗結束。印表機離線或 CUPS 暫時無法提供狀態時，容器會繼續等待。部分印表機只回報工作已收到，實際出紙可能稍晚。
+
+舊排程若明確設了 `PRINT_WAIT_SECONDS=120`，可移除該設定以啟用預設行為。若沿用下方 Synology 範例掛載 `app.py`，更新 NAS 上的檔案即可。若程式包在映像檔內，請重新建置映像檔。
 
 ---
 
