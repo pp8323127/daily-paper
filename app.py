@@ -717,14 +717,14 @@ def _fetch_single_calendar(
         events = recurring_ical_events.of(cal).between(start_dt, end_dt)
         return [item for ev in events for item in _expand_event_days(ev, source_name, target_days, local_tz)]
     except Exception as exc:
-        logger.warning("行事曆 %r 讀取失敗：%s", source_name, exc)
+        logger.warning("行事曆 %r 讀取失敗（%s）", source_name, type(exc).__name__)
         return [(
             target_days[0],
             {
                 "source": source_name,
                 "time": "提醒",
                 "title": f"{source_name}行事曆讀取失敗",
-                "location": clean_html(str(exc))[:50],
+                "location": "請檢查訂閱設定或網路連線。",
                 "sort_key": "99:99",
             },
         )]
