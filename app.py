@@ -816,12 +816,6 @@ def fetch_news(
 
     for category, entries, err in feed_results:
         if err is not None:
-            articles.append({
-                "category": category,
-                "title": f"{category}新聞抓取失敗",
-                "summary": clean_html(str(err))[:100],
-                "short_summary": "暫無資料",
-            })
             continue
 
         collected = 0
