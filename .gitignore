@@ -35,3 +35,6 @@ today_news.html
 __pycache__/
 *.py[cod]
 .env
+
+# Graphify output
+graphify-out/
